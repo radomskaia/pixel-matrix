@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest';
 
 import { CACHE_NAME, readVerdictCache } from '../src/compare/cache.ts';
 import { packageFile } from '../src/package-files.ts';
-import { escapeHtml, html, raw } from '../src/report/html.ts';
+import { settingsNote } from '../src/report/html/format.ts';
+import { escapeHtml, html, raw } from '../src/report/html/template.ts';
 import {
   DEFAULT_REPORT_OPTIONS,
   matrixColumns,
@@ -208,6 +209,18 @@ describe('html', () => {
     ).toBe(
       '<p title="&lt;b&gt;&quot;x&quot;&lt;/b&gt;"><i>&lt;b&gt;&quot;x&quot;&lt;/b&gt;</i><br><i>&lt;b&gt;&quot;x&quot;&lt;/b&gt;</i>1</p>'
     );
+  });
+});
+
+describe('settingsNote', () => {
+  it('writes the PASS gate as a person would, without float noise', () => {
+    const note = settingsNote({
+      ...DEFAULT_REPORT_OPTIONS,
+      maxDiffRatio: 0.07,
+      verdicts: {},
+    }).toString();
+
+    expect(note).toContain('<code>7%</code>');
   });
 });
 

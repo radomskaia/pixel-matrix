@@ -16,20 +16,21 @@ import {
   writeVerdictCache,
 } from '../compare/cache.ts';
 import {
-  CATEGORIES,
   compareTrees,
   type Comparison,
   type CompareOptions,
   DEFAULT_COMPARE_OPTIONS,
-  emptyTotals,
   type Entry,
+  sumTotals,
   type Totals,
 } from '../compare/compare.ts';
 import type { EmbeddedImage } from '../compare/image.ts';
 import { runPool } from '../shared/pool.ts';
 import { treeBytes } from '../shared/tree.ts';
 
-import { type HtmlOptions, type MatrixColumn, renderMatrixReport, renderReport } from './html.ts';
+import { type MatrixColumn, renderMatrixReport } from './html/matrix-report.ts';
+import type { HtmlOptions } from './html/options.ts';
+import { renderReport } from './html/single-report.ts';
 
 export const BASELINE_DIR = 'baseline';
 export const CANDIDATE_DIR = 'candidate';
@@ -134,13 +135,7 @@ function linkOnly(uri: string | null): string | null {
 }
 
 function summarize(columns: MatrixColumn[], options: ReportOptions): ReportSummary {
-  const totals = emptyTotals();
-
-  for (const column of columns) {
-    for (const category of CATEGORIES) {
-      totals[category] += column.totals[category];
-    }
-  }
+  const totals = sumTotals(columns.map((column) => column.totals));
 
   return {
     totals,

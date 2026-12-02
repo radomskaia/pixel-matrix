@@ -1,4 +1,4 @@
-// The matrix report's tabs, inlined into its page by src/html.ts: ARIA tabs that arrow keys, Home
+// The matrix report's tabs, inlined into its page by src/report/html/asset.ts: ARIA tabs that arrow keys, Home
 // and End move between, with the open tab in the URL's hash. A hash naming a card opens its tab and
 // the folded groups around it.
 

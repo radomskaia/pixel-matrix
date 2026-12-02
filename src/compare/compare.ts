@@ -145,6 +145,28 @@ export function emptyTotals(): Totals {
   return { pass: 0, changed: 0, missing: 0, failed: 0 };
 }
 
+export function countCategories(entries: Entry[]): Totals {
+  const totals = emptyTotals();
+
+  for (const entry of entries) {
+    totals[entry.category]++;
+  }
+
+  return totals;
+}
+
+export function sumTotals(list: Totals[]): Totals {
+  const sum = emptyTotals();
+
+  for (const totals of list) {
+    for (const category of CATEGORIES) {
+      sum[category] += totals[category];
+    }
+  }
+
+  return sum;
+}
+
 /** Which side a pair lacks */
 function missingSide(
   baselinePng: string | null,
@@ -273,12 +295,7 @@ export function compareTrees(
     );
   });
 
-  const totals = emptyTotals();
-
-  for (const entry of entries) {
-    totals[entry.category]++;
-  }
-
+  const totals = countCategories(entries);
   const { panelsGiven, panelsOmitted } = attachPanels(entries, decoded, options);
 
   return { entries, totals, panelsGiven, panelsOmitted };

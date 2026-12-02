@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import {
   compareTrees,
+  countCategories,
+  sumTotals,
   type CompareOptions,
   cropRows,
   DEFAULT_COMPARE_OPTIONS,
@@ -304,5 +306,27 @@ describe('displayUrl', () => {
     );
     expect(displayUrl('not a url', 'https://site.test')).toBe('not a url');
     expect(displayUrl('http://a.test/x', null)).toBe('http://a.test/x');
+  });
+});
+
+describe('totals', () => {
+  it('counts pairs by category', () => {
+    const entries = [
+      { category: 'changed' },
+      { category: 'pass' },
+      { category: 'changed' },
+    ] as Entry[];
+
+    expect(countCategories(entries)).toEqual({ pass: 1, changed: 2, missing: 0, failed: 0 });
+  });
+
+  it('adds totals up', () => {
+    expect(
+      sumTotals([
+        { pass: 1, changed: 2, missing: 0, failed: 3 },
+        { pass: 4, changed: 0, missing: 5, failed: 0 },
+      ])
+    ).toEqual({ pass: 5, changed: 2, missing: 5, failed: 3 });
+    expect(sumTotals([])).toEqual({ pass: 0, changed: 0, missing: 0, failed: 0 });
   });
 });

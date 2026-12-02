@@ -1,4 +1,4 @@
-/* The report's stylesheet, inlined into its page by src/html.ts, after the sizes the options set:
+/* The report's stylesheet, inlined into its page by src/report/html/asset.ts, after the sizes the options set:
    --panel-max-height and --panel-max-width. */
 
 :root {
