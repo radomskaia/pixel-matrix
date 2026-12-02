@@ -1,0 +1,11 @@
+node_modules/
+dist/
+coverage/
+*.tgz
+.DS_Store
+
+# local runs
+/shots/
+/pixel-matrix-report*
+/test/.tmp/
+/demo-output/

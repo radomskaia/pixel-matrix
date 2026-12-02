@@ -1,0 +1,91 @@
+{
+  "name": "pixel-matrix",
+  "version": "0.1.0",
+  "description": "Visual regression CLI: capture pages with Playwright across states, viewports and browsers (local, Docker, remote), diff two screenshot trees with pixelmatch, review one HTML report",
+  "keywords": [
+    "visual-regression",
+    "screenshot",
+    "playwright",
+    "pixelmatch",
+    "cross-browser",
+    "cli"
+  ],
+  "license": "MIT",
+  "homepage": "https://radomskaia.github.io/pixel-matrix/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/radomskaia/pixel-matrix.git"
+  },
+  "bugs": "https://github.com/radomskaia/pixel-matrix/issues",
+  "author": "Alena Radomskaia",
+  "type": "module",
+  "bin": {
+    "pixel-matrix": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "windows"
+  ],
+  "engines": {
+    "node": ">=20.10"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build",
+    "demo": "npm run build && node examples/demo.mjs",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "commitlint": "commitlint --from=HEAD~1 --to=HEAD",
+    "prepare": "husky"
+  },
+  "dependencies": {
+    "jpeg-js": "^0.4.4",
+    "pixelmatch": "^8.0.0",
+    "pngjs": "^7.0.0"
+  },
+  "peerDependencies": {
+    "playwright": ">=1.40.0"
+  },
+  "peerDependenciesMeta": {
+    "playwright": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^19.8.1",
+    "@commitlint/config-conventional": "^19.8.1",
+    "@eslint/js": "^9.39.5",
+    "@types/node": "^20.19.0",
+    "@types/pngjs": "^6.0.5",
+    "@typescript-eslint/eslint-plugin": "^8.74.0",
+    "@typescript-eslint/parser": "^8.74.0",
+    "eslint": "^9.39.5",
+    "eslint-plugin-import": "^2.32.0",
+    "eslint-plugin-unicorn": "^56.0.1",
+    "globals": "^15.15.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^15.5.2",
+    "playwright": "1.65.2",
+    "prettier": "^3.10.1",
+    "typescript": "^5.9.0",
+    "vitest": "^4.0.0"
+  },
+  "lint-staged": {
+    "*.{js,mjs,cjs,ts}": [
+      "eslint --fix",
+      "prettier --write"
+    ],
+    "*.{json,md,yml,html,css}": "prettier --write"
+  }
+}
