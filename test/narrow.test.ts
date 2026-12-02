@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isRecord, toError } from '../src/narrow.ts';
+import { hasVersion, isRecord, toError } from '../src/narrow.ts';
 
 describe('toError', () => {
   it('keeps an Error, and makes one of anything else thrown', () => {
@@ -18,5 +18,13 @@ describe('isRecord', () => {
     expect(isRecord(null)).toBe(false);
     expect(isRecord([])).toBe(false);
     expect(isRecord('text')).toBe(false);
+  });
+});
+
+describe('hasVersion', () => {
+  it("takes a package.json's fields with a version", () => {
+    expect(hasVersion({ name: 'x', version: '1.2.3' })).toBe(true);
+    expect(hasVersion({ version: 1 })).toBe(false);
+    expect(hasVersion(null)).toBe(false);
   });
 });
