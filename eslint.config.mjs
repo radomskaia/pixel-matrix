@@ -69,6 +69,14 @@ export default [
     },
   },
   {
+    // scripts the report inlines into its page: they run in the browser
+    files: ['assets/**/*.js'],
+    languageOptions: {
+      sourceType: 'script',
+      globals: { ...globals.browser },
+    },
+  },
+  {
     files: ['**/*.ts'],
     languageOptions: {
       parser: tsParser,
