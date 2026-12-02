@@ -7,7 +7,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 
 import { packageFile } from '../../package-files.ts';
-import { playwrightVersion } from '../connect.ts';
+
+import { playwrightVersion } from './run-server.ts';
 
 export const SETUP_SCRIPT = packageFile('windows/setup.ps1');
 

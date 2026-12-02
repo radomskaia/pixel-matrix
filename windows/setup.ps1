@@ -30,6 +30,7 @@ $ErrorActionPreference = 'Stop'
 $BrowsersPath = 'C:\ms-playwright'
 $ServerDir = 'C:\playwright-run-server'
 $ServerScript = Join-Path $ServerDir 'run-server.cmd'
+# must match SETUP_TASK_NAME in src/matrix/hosts/remote.ts, which starts this task
 $TaskName = 'Playwright run-server'
 $NodeDir = Join-Path $env:ProgramFiles 'nodejs'
 $Npx = Join-Path $NodeDir 'npx.cmd'

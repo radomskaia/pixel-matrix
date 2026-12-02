@@ -25,7 +25,8 @@ export {
   type StabilizeConfig,
   type StateConfig,
 } from './config.ts';
-export { connectBrowser, startParallelsTask } from './matrix/connect.ts';
+export { connectBrowser } from './matrix/hosts/host.ts';
+export { startParallelsTask } from './matrix/hosts/remote.ts';
 export { diffPair, type DiffResult, loadPng, type RgbaImage } from './compare/image.ts';
 export {
   DEFAULT_REPORT_OPTIONS,

@@ -6,19 +6,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { capture, type CaptureResult, importPlaywright } from '../capture/capture.ts';
+import { capture, type CaptureResult } from '../capture/capture.ts';
 import type { CaptureConfig, MatrixBrowser, MatrixConfig } from '../config.ts';
 import { toError } from '../shared/narrow.ts';
+import { importPlaywright } from '../shared/playwright.ts';
 
-import {
-  connectBrowser,
-  DOCKER_HOST,
-  ensureRemote,
-  LOCAL_HOST,
-  startDocker,
-  stopDocker,
-  urlFromHost,
-} from './connect.ts';
+import { type Host, hostOf, LOCAL_HOST } from './hosts/host.ts';
+import { unavailableHost } from './hosts/unavailable.ts';
 
 export const SITES = ['baseline', 'candidate'] as const;
 export type Site = (typeof SITES)[number];
@@ -131,34 +125,43 @@ export async function preflight(url: string): Promise<void> {
   }
 }
 
-/** Starts the Docker run-server and checks the remote ones that the browsers need; returns the teardown. */
+export interface PreparedHosts {
+  hostFor(browser: MatrixBrowser): Host;
+  /** releases every prepared host; never throws */
+  release(): void;
+}
+
+/**
+ * Prepares each host the browsers need, once. A host that can't be prepared doesn't stop the run:
+ * its browsers are recorded as failed with the reason, and the other hosts go on.
+ */
 export async function prepareHosts(
   matrix: MatrixConfig,
   browsers: MatrixBrowser[],
   log: (message: string) => void
-): Promise<() => void> {
-  const hosts = new Set(browsers.map((browser) => browser.host ?? LOCAL_HOST));
+): Promise<PreparedHosts> {
+  const hosts = new Map<string, Host>();
 
-  for (const host of hosts) {
-    if (host === LOCAL_HOST || host === DOCKER_HOST) {
-      continue;
+  for (const name of new Set(browsers.map((browser) => browser.host ?? LOCAL_HOST))) {
+    const host = hostOf(name, matrix);
+
+    try {
+      await host.prepare(log);
+      hosts.set(name, host);
+    } catch (error) {
+      const reason = toError(error);
+      log(`[${name}] unavailable: ${reason.message.split('\n')[0]}`);
+      hosts.set(name, unavailableHost(host, reason));
     }
-
-    log(`[${host}] checking its run-server…`);
-    await ensureRemote(host, matrix.hosts![host]!);
   }
 
-  if (!hosts.has(DOCKER_HOST)) {
-    return () => {};
-  }
-
-  log('[docker] starting the Playwright run-server…');
-  await startDocker(matrix.docker);
-  log('[docker] up');
-
-  return () => {
-    log('[docker] stopping');
-    stopDocker(matrix.docker);
+  return {
+    hostFor: (browser) => hosts.get(browser.host ?? LOCAL_HOST)!,
+    release() {
+      for (const host of hosts.values()) {
+        host.release(log);
+      }
+    },
   };
 }
 
@@ -195,17 +198,18 @@ export async function captureMatrix(
   }
 
   const runs: MatrixRun[] = [];
-  const teardown = await prepareHosts(matrix, browsers, log);
+  const hosts = await prepareHosts(matrix, browsers, log);
 
   try {
     for (const browser of browsers) {
       const own = await browserConfig(config, browser);
+      const host = hosts.hostFor(browser);
 
       for (const { site, url } of sites) {
-        const hostUrl = urlFromHost(url, browser, matrix);
+        const hostUrl = host.urlFor(url);
         log(`\n[${browser.name} → ${site}] ${hostUrl}`);
         runs.push(
-          await captureOne(own, browser, matrix, {
+          await captureOne(own, browser, host, {
             site,
             url: hostUrl,
             outDir: path.join(outDir, browser.name, site),
@@ -216,7 +220,7 @@ export async function captureMatrix(
       }
     }
   } finally {
-    teardown();
+    hosts.release();
   }
 
   fs.mkdirSync(outDir, { recursive: true });
@@ -241,13 +245,13 @@ interface OneRun {
 async function captureOne(
   config: CaptureConfig,
   browser: MatrixBrowser,
-  matrix: MatrixConfig,
+  host: Host,
   { site, url, outDir, only, log }: OneRun
 ): Promise<MatrixRun> {
   let connected;
 
   try {
-    connected = await connectBrowser(browser, matrix);
+    connected = await host.connect(browser);
   } catch (error) {
     const message = toError(error).message.split('\n')[0]!;
     log(`  FAILED to get ${browser.name}: ${message}`);
@@ -288,24 +292,20 @@ export async function probeMatrix(
   const browsers = selectBrowsers(matrix, options.browsers);
   const sites = sitesToRun(config, options);
   const results: ProbeResult[] = [];
-  const teardown = await prepareHosts(matrix, browsers, log);
+  const hosts = await prepareHosts(matrix, browsers, log);
 
   try {
     for (const browser of browsers) {
+      const host = hosts.hostFor(browser);
+
       for (const { site, url } of sites) {
-        const result = await probeOne(
-          browser,
-          matrix,
-          site,
-          urlFromHost(url, browser, matrix),
-          outDir
-        );
+        const result = await probeOne(browser, host, site, host.urlFor(url), outDir);
         log(`[probe] ${browser.name} → ${site}: ${result.ok ? 'ok' : `FAILED: ${result.error}`}`);
         results.push(result);
       }
     }
   } finally {
-    teardown();
+    hosts.release();
   }
 
   return results;
@@ -313,7 +313,7 @@ export async function probeMatrix(
 
 async function probeOne(
   browser: MatrixBrowser,
-  matrix: MatrixConfig,
+  host: Host,
   site: Site,
   url: string,
   outDir: string
@@ -321,7 +321,7 @@ async function probeOne(
   let connected;
 
   try {
-    connected = await connectBrowser(browser, matrix);
+    connected = await host.connect(browser);
     const context = await connected.newContext();
     const page = await context.newPage();
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: PROBE_TIMEOUT_MS });

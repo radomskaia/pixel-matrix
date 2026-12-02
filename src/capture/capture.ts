@@ -10,6 +10,7 @@ import type { Browser, BrowserContext, BrowserContextOptions, Page } from 'playw
 import type { CaptureConfig, HookContext, PageConfig, StabilizeConfig } from '../config.ts';
 import { packageFile } from '../package-files.ts';
 import { toError } from '../shared/narrow.ts';
+import { importPlaywright } from '../shared/playwright.ts';
 import { runPool } from '../shared/pool.ts';
 import {
   ERROR_TEXT_SUFFIX,
@@ -110,16 +111,6 @@ async function launchBrowser(type: CaptureConfig['browser'] = 'chromium'): Promi
   const playwright = await importPlaywright();
 
   return playwright[type].launch();
-}
-
-export async function importPlaywright(): Promise<typeof import('playwright')> {
-  try {
-    return await import('playwright');
-  } catch {
-    throw new Error(
-      'capture needs Playwright: npm install --save-dev playwright && npx playwright install chromium'
-    );
-  }
 }
 
 /** The page's URL: its path on baseUrl. */
