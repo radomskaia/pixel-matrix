@@ -6,7 +6,7 @@ import { chromium } from 'playwright';
 import { describe, expect, it } from 'vitest';
 
 import { CACHE_NAME, readVerdictCache } from '../src/cache.ts';
-import { escapeHtml } from '../src/html.ts';
+import { escapeHtml, html, raw } from '../src/html.ts';
 import {
   DEFAULT_REPORT_OPTIONS,
   matrixColumns,
@@ -193,5 +193,19 @@ describe('readVerdictCache', () => {
 describe('escapeHtml', () => {
   it('escapes markup and quotes', () => {
     expect(escapeHtml('<a href="x">&</a>')).toBe('&lt;a href=&quot;x&quot;&gt;&amp;&lt;/a&gt;');
+  });
+});
+
+describe('html', () => {
+  it('escapes values but not markup, and drops null, undefined and false', () => {
+    const name = '<b>"x"</b>';
+    const inner = html`<i>${name}</i>`;
+
+    expect(
+      html`<p title="${name}">${inner}${raw('<br>')}${[inner, 1]}${null}${undefined}${false}</p>`
+        .value
+    ).toBe(
+      '<p title="&lt;b&gt;&quot;x&quot;&lt;/b&gt;"><i>&lt;b&gt;&quot;x&quot;&lt;/b&gt;</i><br><i>&lt;b&gt;&quot;x&quot;&lt;/b&gt;</i>1</p>'
+    );
   });
 });

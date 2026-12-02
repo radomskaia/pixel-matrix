@@ -1,5 +1,8 @@
 // The HTML of the report: one page, no scripts beyond the matrix tabs, no external assets. A size
 // section lists CHANGED, FAILED and MISSING pairs first, PASS folded below them.
+//
+// Markup is built with the `html` template tag, which escapes every value put into it unless the
+// value is markup itself, so text from manifests and paths can never become markup.
 
 import fs from 'node:fs';
 
@@ -44,12 +47,67 @@ const CATEGORY_LABELS: Record<Category, string> = {
 /** The order of the cards in a size section; PASS goes last, folded */
 const REVIEW_ORDER: Category[] = ['changed', 'failed', 'missing'];
 
+/** The order of a matrix tab's counts: what needs a look first */
+const TAB_ORDER: Category[] = ['changed', 'failed', 'missing', 'pass'];
+
 export function escapeHtml(value: unknown): string {
   return String(value ?? '')
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;');
+}
+
+/** Markup: what `html` returns, or trusted text marked with `raw()`. It goes into a template as is. */
+export class Html {
+  readonly value: string;
+
+  constructor(value: string) {
+    this.value = value;
+  }
+
+  toString(): string {
+    return this.value;
+  }
+}
+
+export type Interpolation =
+  Html | string | number | boolean | null | undefined | readonly Interpolation[];
+
+/** Trusted markup, put into a template unescaped: only for text this module writes itself. */
+export function raw(value: string): Html {
+  return new Html(value);
+}
+
+function interpolate(value: Interpolation): string {
+  if (value instanceof Html) {
+    return value.value;
+  }
+
+  if (Array.isArray(value)) {
+    return value.map((item: Interpolation) => interpolate(item)).join('');
+  }
+
+  // `condition && html`…`` gives nothing when the condition is false
+  if (value === null || value === undefined || value === false) {
+    return '';
+  }
+
+  return escapeHtml(value);
+}
+
+/**
+ * A template of markup: every value is escaped, except markup (`Html`) and lists of it. `null`,
+ * `undefined` and `false` give nothing.
+ */
+export function html(strings: TemplateStringsArray, ...values: Interpolation[]): Html {
+  let out = strings[0] ?? '';
+
+  for (const [index, value] of values.entries()) {
+    out += interpolate(value) + (strings[index + 1] ?? '');
+  }
+
+  return new Html(out);
 }
 
 export function countsLabel(totals: Totals): string {
@@ -71,92 +129,139 @@ export function sizeCaption(size: string, entries: Entry[]): string {
   return viewport ? `${size} · ${viewport.width}×${viewport.height}` : size;
 }
 
-function truncationNote(image: EmbeddedImage): string {
-  return image.truncated
-    ? `<div class="trunc">top ${escapeHtml(image.height)}px of ${escapeHtml(image.fullHeight)}px shown, the full page is on disk</div>`
-    : '';
+function truncationNote(image: EmbeddedImage): Html | false {
+  return (
+    image.truncated &&
+    html`
+      <div class="trunc">
+        top ${image.height}px of ${image.fullHeight}px shown, the full page is on disk
+      </div>
+    `
+  );
 }
 
-function thumbCell(thumb: Thumb, label: string): string {
-  let inner: string;
+function thumbCell(thumb: Thumb, label: string): Html {
+  let inner: Html;
 
   if (!thumb) {
-    inner = '<div class="ph">(none)</div>';
+    inner = html`<div class="ph">(none)</div>`;
   } else if ('error' in thumb) {
-    inner = `<div class="ph">(image error)<br><small>${escapeHtml(thumb.error)}</small></div>`;
+    inner = html`<div class="ph">(image error)<br /><small>${thumb.error}</small></div>`;
   } else {
-    inner = `<img loading="lazy" src="${thumb.uri}" alt="${escapeHtml(label)}">${truncationNote(thumb)}`;
+    inner = html`
+      <img
+        loading="lazy"
+        src="${thumb.uri}"
+        alt="${label}"
+      />${truncationNote(thumb)}
+    `;
   }
 
-  return `<figure class="thumb"><figcaption>${escapeHtml(label)}</figcaption>${inner}</figure>`;
+  return html`
+    <figure class="thumb">
+      <figcaption>${label}</figcaption>
+      ${inner}
+    </figure>
+  `;
 }
 
-function pathsList(entry: Entry, options: HtmlOptions): string {
-  return `<ul class="paths">
-      <li><b>${escapeHtml(options.baselineLabel)}:</b> <code>${escapeHtml(shownPath(entry.baselinePath))}</code></li>
-      <li><b>${escapeHtml(options.candidateLabel)}:</b> <code>${escapeHtml(shownPath(entry.candidatePath))}</code></li>
-    </ul>`;
+function pathsList(entry: Entry, options: HtmlOptions): Html {
+  return html`
+    <ul class="paths">
+      <li><b>${options.baselineLabel}:</b> <code>${shownPath(entry.baselinePath)}</code></li>
+      <li><b>${options.candidateLabel}:</b> <code>${shownPath(entry.candidatePath)}</code></li>
+    </ul>
+  `;
 }
 
-function panelBlock(entry: Entry, options: HtmlOptions): string {
+function panelCell(image: EmbeddedImage, label: string): Html {
+  return html`
+    <figure class="frcell">
+      <figcaption>${label}</figcaption>
+      <img
+        loading="lazy"
+        src="${image.uri}"
+        alt="${label}"
+      />${truncationNote(image)}
+    </figure>
+  `;
+}
+
+function panelBlock(entry: Entry, options: HtmlOptions): Html | false {
   const panel: Panel | null = entry.panel;
 
   if (!panel) {
-    return '';
+    return false;
   }
 
   if ('omitted' in panel) {
-    return `<details class="fr"><summary>Panel left out (over the --max-panels budget)</summary>
-      <p class="note">The files on disk:</p>${pathsList(entry, options)}</details>`;
+    return html`
+      <details class="fr">
+        <summary>Panel left out (over the --max-panels budget)</summary>
+        <p class="note">The files on disk:</p>
+        ${pathsList(entry, options)}
+      </details>
+    `;
   }
 
-  const cell = (image: EmbeddedImage, label: string) =>
-    `<figure class="frcell"><figcaption>${escapeHtml(label)}</figcaption><img loading="lazy" src="${image.uri}" alt="${escapeHtml(label)}">${truncationNote(image)}</figure>`;
   const narrow = entry.viewport ? entry.viewport.width <= NARROW_SHOT_WIDTH : false;
 
   // CHANGED panels open: they're what the report is for; PASS ones stay folded
-  return `<details class="fr"${entry.category === 'changed' ? ' open' : ''}>
-    <summary>${escapeHtml(options.baselineLabel)} | ${escapeHtml(options.candidateLabel)} | diff · ${percent(entry.ratio)}${entry.sizeChanged ? ' · size changed' : ''}</summary>
-    <div class="frscroll${narrow ? ' frscroll--fit' : ''}">
-      ${cell(panel.baseline, options.baselineLabel)}
-      ${cell(panel.candidate, options.candidateLabel)}
-      ${cell(panel.diff, 'diff')}
-    </div>
-    ${pathsList(entry, options)}
-  </details>`;
+  return html`
+    <details
+      class="fr"
+      ${entry.category === 'changed' && raw(' open')}
+    >
+      <summary>
+        ${options.baselineLabel} | ${options.candidateLabel} | diff ·
+        ${percent(entry.ratio)}${entry.sizeChanged && ' · size changed'}
+      </summary>
+      <div class="frscroll${narrow && ' frscroll--fit'}">
+        ${panelCell(panel.baseline, options.baselineLabel)}
+        ${panelCell(panel.candidate, options.candidateLabel)} ${panelCell(panel.diff, 'diff')}
+      </div>
+      ${pathsList(entry, options)}
+    </details>
+  `;
 }
 
-function failureSide(label: string, failure: SideFailure | null): string {
+function failureSide(label: string, failure: SideFailure | null): Html | false {
   if (!failure) {
-    return '';
+    return false;
   }
 
   const artifacts = [
-    failure.failedPng
-      ? `<li><b>failed png:</b> <code>${escapeHtml(shownPath(failure.failedPng))}</code></li>`
-      : '',
-    failure.errorText
-      ? `<li><b>error:</b> <code>${escapeHtml(shownPath(failure.errorText))}</code></li>`
-      : '',
-  ].join('');
+    failure.failedPng &&
+      html`<li><b>failed png:</b> <code>${shownPath(failure.failedPng)}</code></li>`,
+    failure.errorText && html`<li><b>error:</b> <code>${shownPath(failure.errorText)}</code></li>`,
+  ].filter((item) => item instanceof Html);
 
-  return `<div class="failside"><b>${escapeHtml(label)}</b> — ${escapeHtml(failure.status)}: <span class="reason">${escapeHtml(failure.reason)}</span>
-      ${artifacts ? `<ul class="paths">${artifacts}</ul>` : ''}</div>`;
+  return html`
+    <div class="failside">
+      <b>${label}</b> — ${failure.status}: <span class="reason">${failure.reason}</span> ${
+        artifacts.length > 0 &&
+        html`
+          <ul class="paths">
+            ${artifacts}
+          </ul>
+        `
+      }
+    </div>
+  `;
 }
 
-function failureBlock(entry: Entry, options: HtmlOptions): string {
-  if (!entry.failure) {
-    return '';
-  }
-
-  return `<div class="failure">${failureSide(options.baselineLabel, entry.failure.baseline)}${failureSide(options.candidateLabel, entry.failure.candidate)}</div>`;
+function failureBlock(entry: Entry, options: HtmlOptions): Html | false {
+  return (
+    !!entry.failure &&
+    html`
+      <div class="failure">
+        ${failureSide(options.baselineLabel, entry.failure.baseline)}${failureSide(options.candidateLabel, entry.failure.candidate)}
+      </div>
+    `
+  );
 }
 
-/**
- * A pair's card. `idPrefix` keeps the ids unique on a matrix page, where every column has the same
- * pairs.
- */
-function card(entry: Entry, entries: Entry[], options: HtmlOptions, idPrefix: string): string {
+function cardNotes(entry: Entry, options: HtmlOptions): string[] {
   const notes: string[] = [];
 
   if (entry.category === 'changed') {
@@ -185,66 +290,111 @@ function card(entry: Entry, entries: Entry[], options: HtmlOptions, idPrefix: st
     );
   }
 
+  return notes;
+}
+
+/**
+ * A pair's card. `idPrefix` keeps the ids unique on a matrix page, where every column has the same
+ * pairs.
+ */
+function card(entry: Entry, caption: string, idPrefix: string, options: HtmlOptions): Html {
+  const notes = cardNotes(entry, options);
   const oneSided = entry.category === 'missing' || entry.category === 'failed';
 
-  return `<article class="card ${entry.category}" id="${escapeHtml(idPrefix + entry.key)}">
-    <header>
-      <span class="badge ${entry.category}">${CATEGORY_LABELS[entry.category]}</span>
-      <span class="id">${escapeHtml(entry.id)}</span>
-      <span class="tag">${escapeHtml(entry.state)}</span>
-      <span class="tag">${escapeHtml(sizeCaption(entry.size, entries))}</span>
-      ${entry.url ? `<a class="url" href="${escapeHtml(entry.url)}" target="_blank" rel="noopener">${escapeHtml(entry.url)}</a>` : ''}
-      ${entry.altUrl ? `<span class="alturl">(${escapeHtml(options.candidateLabel)}: ${escapeHtml(entry.altUrl)})</span>` : ''}
-      <span class="sub">${notes.length > 0 ? ` · ${notes.map((note) => escapeHtml(note)).join(' · ')}` : ''}</span>
-    </header>
-    ${oneSided ? `<div class="thumbs">${thumbCell(entry.baselineThumb, options.baselineLabel)}${thumbCell(entry.candidateThumb, options.candidateLabel)}</div>` : ''}
-    ${failureBlock(entry, options)}
-    ${panelBlock(entry, options)}
-  </article>`;
+  return html`
+    <article
+      class="card ${entry.category}"
+      id="${idPrefix}${entry.key}"
+    >
+      <header>
+        <span class="badge ${entry.category}">${CATEGORY_LABELS[entry.category]}</span>
+        <span class="id">${entry.id}</span>
+        <span class="tag">${entry.state}</span>
+        <span class="tag">${caption}</span>
+        ${
+          entry.url &&
+          html`
+            <a
+              class="url"
+              href="${entry.url}"
+              target="_blank"
+              rel="noopener"
+              >${entry.url}</a
+            >
+          `
+        }
+        ${entry.altUrl && html`<span class="alturl">(${options.candidateLabel}: ${entry.altUrl})</span>`}
+        <span class="sub">${notes.length > 0 && ` · ${notes.join(' · ')}`}</span>
+      </header>
+      ${oneSided && html`<div class="thumbs">${thumbCell(entry.baselineThumb, options.baselineLabel)}${thumbCell(entry.candidateThumb, options.candidateLabel)}</div>`}
+      ${failureBlock(entry, options)} ${panelBlock(entry, options)}
+    </article>
+  `;
 }
 
 function sizeSection(
-  size: string,
-  entries: Entry[],
-  options: HtmlOptions,
-  idPrefix: string
-): string {
-  const group = entries.filter((entry) => entry.size === size);
+  group: Entry[],
+  caption: string,
+  idPrefix: string,
+  options: HtmlOptions
+): Html {
   const totals = emptyTotals();
 
   for (const entry of group) {
     totals[entry.category]++;
   }
 
-  const reviewCards = REVIEW_ORDER.flatMap((category) =>
+  const cards = (entries: Entry[]) =>
+    entries.map((entry) => [card(entry, caption, idPrefix, options), raw('\n')]);
+  const reviewed = REVIEW_ORDER.flatMap((category) =>
     group.filter((entry) => entry.category === category)
-  )
-    .map((entry) => card(entry, entries, options, idPrefix))
-    .join('\n');
-
+  );
   const passed = group.filter((entry) => entry.category === 'pass');
-  let passList = '';
+  let passList: Html | false = false;
 
   if (passed.length > 0 && options.lite) {
-    passList = `<p class="note">PASS — ${passed.length}, not listed in the lite report</p>`;
+    passList = html`<p class="note">PASS — ${passed.length}, not listed in the lite report</p>`;
   } else if (passed.length > 0) {
-    passList = `<details class="passgroup"><summary>PASS — ${passed.length}</summary>
-      ${passed.map((entry) => card(entry, entries, options, idPrefix)).join('\n')}
-    </details>`;
+    passList = html`
+      <details class="passgroup">
+        <summary>PASS — ${passed.length}</summary>
+        ${cards(passed)}
+      </details>
+    `;
   }
 
-  return `<details class="wgroup" open>
-    <summary><span class="wtitle">${escapeHtml(sizeCaption(size, entries))}</span><span class="wcounts">${escapeHtml(countsLabel(totals))}</span></summary>
-    ${reviewCards}
-    ${passList}
-  </details>`;
+  return html`
+    <details
+      class="wgroup"
+      open
+    >
+      <summary>
+        <span class="wtitle">${caption}</span><span class="wcounts">${countsLabel(totals)}</span>
+      </summary>
+      ${cards(reviewed)} ${passList}
+    </details>
+  `;
 }
 
-function sections(entries: Entry[], options: HtmlOptions, idPrefix = ''): string {
-  return [...new Set(entries.map((entry) => entry.size))]
+function sections(entries: Entry[], options: HtmlOptions, idPrefix = ''): Html {
+  const groups = new Map<string, Entry[]>();
+
+  for (const entry of entries) {
+    const group = groups.get(entry.size);
+
+    if (group) {
+      group.push(entry);
+    } else {
+      groups.set(entry.size, [entry]);
+    }
+  }
+
+  return html`${[...groups.keys()]
     .sort(compareSizes)
-    .map((size) => sizeSection(size, entries, options, idPrefix))
-    .join('\n');
+    .map((size) => [
+      sizeSection(groups.get(size) ?? [], sizeCaption(size, entries), idPrefix, options),
+      raw('\n'),
+    ])}`;
 }
 
 /** A file of assets/ that the page inlines; src/ and dist/ are both one level down */
@@ -253,10 +403,10 @@ function asset(name: string): string {
 }
 
 /** The stylesheet, after the sizes it takes from the options */
-function styles(options: HtmlOptions): string {
+function styles(options: HtmlOptions): Html {
   const sizes = `:root { --panel-max-height: ${options.panelMaxHeight}px; --panel-max-width: ${Math.max(320, options.panelWidth)}px; }`;
 
-  return `${sizes}\n${asset('report.css')}`;
+  return raw(`${sizes}\n${asset('report.css')}`);
 }
 
 function cropNote(cropHeight: HtmlOptions['cropHeight']): string {
@@ -267,26 +417,34 @@ function cropNote(cropHeight: HtmlOptions['cropHeight']): string {
   return cropHeight > 0 ? `the top ${cropHeight}px` : 'the full page';
 }
 
-function settingsNote(options: HtmlOptions): string {
-  const crop = cropNote(options.cropHeight);
-
-  return `Threshold <code>${escapeHtml(options.threshold)}</code>, PASS up to <code>${escapeHtml(options.maxDiffRatio * 100)}%</code> of pixels, compared over ${crop}.`;
+function settingsNote(options: HtmlOptions): Html {
+  return html`
+    Threshold <code>${options.threshold}</code>, PASS up to
+    <code>${options.maxDiffRatio * 100}%</code> of pixels, compared over
+    ${cropNote(options.cropHeight)}.
+  `;
 }
 
-function page(title: string, body: string, options: HtmlOptions): string {
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escapeHtml(title)}</title>
-<style>${styles(options)}</style>
-</head>
-<body>
-${body}
-</body>
-</html>
-`;
+function page(title: string, body: Html, options: HtmlOptions): string {
+  return html`
+    <!doctype html>
+    <html lang="en">
+      <head>
+        <meta charset="utf-8" />
+        <meta
+          name="viewport"
+          content="width=device-width, initial-scale=1"
+        />
+        <title>${title}</title>
+        <style>
+          ${styles(options)}
+        </style>
+      </head>
+      <body>
+        ${body}
+      </body>
+    </html>
+  `.value;
 }
 
 /** One comparison as one self-contained page: every image is embedded. */
@@ -296,29 +454,34 @@ export function renderReport(
 ): string {
   const { entries, totals, panelsGiven, panelsOmitted } = comparison;
   const omittedNote =
-    panelsOmitted > 0
-      ? `, <code>${panelsOmitted}</code> left out over the <code>--max-panels ${escapeHtml(options.maxPanels)}</code> budget`
-      : '';
+    panelsOmitted > 0 &&
+    html`
+      , <code>${panelsOmitted}</code> left out over the
+      <code>--max-panels ${options.maxPanels}</code> budget
+    `;
 
   return page(
     `${options.title} — ${countsLabel(totals)}`,
-    `
-  <h1>${escapeHtml(options.title)}</h1>
-  <div class="summary">
-    <div class="counts">${escapeHtml(countsLabel(totals))}</div>
-    <p>${escapeHtml(options.baselineLabel)} <code>${escapeHtml(shownPath(options.baselineDir))}</code>
-      vs ${escapeHtml(options.candidateLabel)} <code>${escapeHtml(shownPath(options.candidateDir))}</code>.
-      ${settingsNote(options)} Panels: <code>${panelsGiven}</code>${omittedNote}.</p>
-  </div>
-  ${sections(entries, options)}`,
+    html`
+      <h1>${options.title}</h1>
+      <div class="summary">
+        <div class="counts">${countsLabel(totals)}</div>
+        <p>
+          ${options.baselineLabel} <code>${shownPath(options.baselineDir)}</code> vs
+          ${options.candidateLabel} <code>${shownPath(options.candidateDir)}</code>.
+          ${settingsNote(options)} Panels: <code>${panelsGiven}</code>${omittedNote}.
+        </p>
+      </div>
+      ${sections(entries, options)}
+    `,
     options
   );
 }
 
-function tabCounts(totals: Totals): string {
-  return (['changed', 'failed', 'missing', 'pass'] as const)
-    .map((category) => `<i class="${category}">${totals[category]}</i>`)
-    .join(' · ');
+function tabCounts(totals: Totals): Html[] {
+  return TAB_ORDER.map(
+    (category, index) => html`${index > 0 && ' · '}<i class="${category}">${totals[category]}</i>`
+  );
 }
 
 /** A matrix: a tab per column (a browser, a device), its images as files next to the page. */
@@ -336,39 +499,63 @@ export function renderMatrixReport(
   }
 
   // the pane's id is the column's name, so `report.html#firefox` opens that tab
-  const tabs = columns
-    .map(({ column, totals }, index) => {
-      const first = index === 0;
+  const tabs = columns.map(({ column, totals }, index) => {
+    const first = index === 0;
 
-      return `<button type="button" role="tab" class="tab" id="tab-${escapeHtml(column)}" aria-controls="${escapeHtml(column)}" aria-selected="${first}" tabindex="${first ? 0 : -1}">
-      <b>${escapeHtml(column)}</b><span class="tabcounts">${tabCounts(totals)}</span>
-    </button>`;
-    })
-    .join('\n');
+    return html`
+      <button
+        type="button"
+        role="tab"
+        class="tab"
+        id="tab-${column}"
+        aria-controls="${column}"
+        aria-selected="${String(first)}"
+        tabindex="${first ? '0' : '-1'}"
+      >
+        <b>${column}</b><span class="tabcounts">${tabCounts(totals)}</span>
+      </button>
+    `;
+  });
 
-  const panes = columns
-    .map(
-      ({ column, entries, totals }, index) =>
-        `<section class="column" role="tabpanel" id="${escapeHtml(column)}" aria-labelledby="tab-${escapeHtml(column)}" data-column="${escapeHtml(column)}"${index === 0 ? '' : ' hidden'}>
-      <div class="summary"><div class="counts">${escapeHtml(column)}: ${escapeHtml(countsLabel(totals))}</div></div>
-      ${sections(entries, options, `${column}/`)}
-    </section>`
-    )
-    .join('\n');
+  const panes = columns.map(
+    ({ column, entries, totals }, index) => html`
+      <section
+        class="column"
+        role="tabpanel"
+        id="${column}"
+        aria-labelledby="tab-${column}"
+        data-column="${column}"
+        ${index > 0 && raw(' hidden')}
+      >
+        <div class="summary"><div class="counts">${column}: ${countsLabel(totals)}</div></div>
+        ${sections(entries, options, `${column}/`)}
+      </section>
+    `
+  );
 
   return page(
     `${options.title}${options.lite ? ' (lite)' : ''} — ${countsLabel(all)}`,
-    `
-  <h1>${escapeHtml(options.title)}${options.lite ? ' <small>(lite: PASS left out)</small>' : ''}</h1>
-  <div class="summary">
-    <div class="counts">${escapeHtml(countsLabel(all))}</div>
-    <p>Matrix <code>${escapeHtml(shownPath(root))}</code>: each tab compares a column's
-      <code>baseline/</code> and <code>candidate/</code>. Tab counts: changed · failed · missing · pass.
-      ${settingsNote(options)}</p>
-  </div>
-  <nav class="tabs" role="tablist">${tabs}</nav>
-  ${panes}
-<script>${asset('matrix-tabs.js')}</script>`,
+    html`
+      <h1>${options.title}${options.lite && html` <small>(lite: PASS left out)</small>`}</h1>
+      <div class="summary">
+        <div class="counts">${countsLabel(all)}</div>
+        <p>
+          Matrix <code>${shownPath(root)}</code>: each tab compares a column's
+          <code>baseline/</code> and <code>candidate/</code>. Tab counts: changed · failed · missing
+          · pass. ${settingsNote(options)}
+        </p>
+      </div>
+      <nav
+        class="tabs"
+        role="tablist"
+      >
+        ${tabs}
+      </nav>
+      ${panes}
+      <script>
+        ${raw(asset('matrix-tabs.js'))};
+      </script>
+    `,
     options
   );
 }
