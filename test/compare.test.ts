@@ -8,6 +8,7 @@ import {
   type CompareOptions,
   cropRows,
   DEFAULT_COMPARE_OPTIONS,
+  isCategory,
   displayUrl,
   type Entry,
   verdictKey,
@@ -254,6 +255,16 @@ describe('compareTrees', () => {
       url: 'https://prod.test/a?b=1',
       altUrl: 'https://staging.test/a?b=1',
     });
+  });
+});
+
+describe('isCategory', () => {
+  it("takes a category's name and nothing else", () => {
+    expect(['changed', 'pass', 'everything'].map((name) => isCategory(name))).toEqual([
+      true,
+      true,
+      false,
+    ]);
   });
 });
 

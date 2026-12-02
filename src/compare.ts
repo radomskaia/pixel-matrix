@@ -26,6 +26,12 @@ export type Category = 'pass' | 'changed' | 'missing' | 'failed';
 
 export const CATEGORIES: readonly Category[] = ['pass', 'changed', 'missing', 'failed'];
 
+const CATEGORY_NAMES = new Set<string>(CATEGORIES);
+
+export function isCategory(value: string): value is Category {
+  return CATEGORY_NAMES.has(value);
+}
+
 export type Totals = Record<Category, number>;
 
 /** What a pair's diff found: kept between runs, so an unchanged PASS isn't decoded again. */
