@@ -8,9 +8,9 @@ import net from 'node:net';
 
 import type { Browser } from 'playwright';
 
-import { importPlaywright } from './capture.ts';
-import type { DockerHost, MatrixBrowser, MatrixConfig, RemoteHost } from './config.ts';
-import { hasVersion } from './narrow.ts';
+import { importPlaywright } from '../capture/capture.ts';
+import type { DockerHost, MatrixBrowser, MatrixConfig, RemoteHost } from '../config.ts';
+import { hasVersion } from '../shared/narrow.ts';
 
 export const LOCAL_HOST = 'local';
 export const DOCKER_HOST = 'docker';

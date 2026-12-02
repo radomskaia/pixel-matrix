@@ -4,7 +4,12 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { changedPages, globToRegExp, gitRepository, referencePatterns } from '../src/changed.ts';
+import {
+  changedPages,
+  globToRegExp,
+  gitRepository,
+  referencePatterns,
+} from '../src/capture/changed.ts';
 import type { ChangedConfig, PageConfig } from '../src/config.ts';
 
 import { tempDir } from './helpers.ts';

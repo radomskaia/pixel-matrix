@@ -137,3 +137,11 @@ describe('pixel-matrix report', () => {
     expect(run(['--version']).stdout.trim()).toMatch(/^\d+\.\d+\.\d+$/);
   });
 });
+
+describe('pixel-matrix --version', () => {
+  it('prints the version from package.json', () => {
+    const { version } = JSON.parse(fs.readFileSync('package.json', 'utf8')) as { version: string };
+
+    expect(run(['--version'])).toMatchObject({ code: 0, stdout: `${version}\n` });
+  });
+});

@@ -8,7 +8,7 @@ import jpeg from 'jpeg-js';
 import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
 
-import { toError } from './narrow.ts';
+import { toError } from '../shared/narrow.ts';
 
 /** A decoded image: RGBA, 4 bytes a pixel, row by row. */
 export interface RgbaImage {

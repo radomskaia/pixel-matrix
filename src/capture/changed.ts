@@ -12,8 +12,8 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 
-import type { ChangedConfig, PageConfig } from './config.ts';
-import { isRecord, toError } from './narrow.ts';
+import type { ChangedConfig, PageConfig } from '../config.ts';
+import { isRecord, toError } from '../shared/narrow.ts';
 
 export const DEFAULT_BASE = 'origin/HEAD';
 

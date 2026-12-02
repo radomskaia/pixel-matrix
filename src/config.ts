@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 
 import type { BrowserContext, Page } from 'playwright';
 
-import { isRecord } from './narrow.ts';
+import { isRecord } from './shared/narrow.ts';
 
 export const CONFIG_NAMES = [
   'pixel-matrix.config.js',

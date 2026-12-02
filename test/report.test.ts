@@ -5,14 +5,15 @@ import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import { describe, expect, it } from 'vitest';
 
-import { CACHE_NAME, readVerdictCache } from '../src/cache.ts';
-import { escapeHtml, html, raw } from '../src/html.ts';
+import { CACHE_NAME, readVerdictCache } from '../src/compare/cache.ts';
+import { packageFile } from '../src/package-files.ts';
+import { escapeHtml, html, raw } from '../src/report/html.ts';
 import {
   DEFAULT_REPORT_OPTIONS,
   matrixColumns,
   writeMatrixReport,
   writeReport,
-} from '../src/report.ts';
+} from '../src/report/report.ts';
 
 import { image, RED, tempDir, writeManifest, writeShot } from './helpers.ts';
 
@@ -207,5 +208,12 @@ describe('html', () => {
     ).toBe(
       '<p title="&lt;b&gt;&quot;x&quot;&lt;/b&gt;"><i>&lt;b&gt;&quot;x&quot;&lt;/b&gt;</i><br><i>&lt;b&gt;&quot;x&quot;&lt;/b&gt;</i>1</p>'
     );
+  });
+});
+
+describe('packageFile', () => {
+  it('finds the files the page inlines', () => {
+    expect(fs.existsSync(packageFile('assets/report.css'))).toBe(true);
+    expect(fs.existsSync(packageFile('assets/matrix-tabs.js'))).toBe(true);
   });
 });

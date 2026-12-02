@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { cropTop, diffPair, downscale, embed, padToCanvas, toJpegDataUri } from '../src/image.ts';
+import {
+  cropTop,
+  diffPair,
+  downscale,
+  embed,
+  padToCanvas,
+  toJpegDataUri,
+} from '../src/compare/image.ts';
 
 import { BLUE, image, RED } from './helpers.ts';
 

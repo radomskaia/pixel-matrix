@@ -14,7 +14,7 @@ import {
   collectVerdicts,
   readVerdictCache,
   writeVerdictCache,
-} from './cache.ts';
+} from '../compare/cache.ts';
 import {
   CATEGORIES,
   compareTrees,
@@ -24,11 +24,12 @@ import {
   emptyTotals,
   type Entry,
   type Totals,
-} from './compare.ts';
+} from '../compare/compare.ts';
+import type { EmbeddedImage } from '../compare/image.ts';
+import { runPool } from '../shared/pool.ts';
+import { treeBytes } from '../shared/tree.ts';
+
 import { type HtmlOptions, type MatrixColumn, renderMatrixReport, renderReport } from './html.ts';
-import type { EmbeddedImage } from './image.ts';
-import { runPool } from './pool.ts';
-import { treeBytes } from './tree.ts';
 
 export const BASELINE_DIR = 'baseline';
 export const CANDIDATE_DIR = 'candidate';

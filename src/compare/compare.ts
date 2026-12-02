@@ -5,8 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { cropTop, diffPair, embed, type EmbeddedImage, loadPng, type RgbaImage } from './image.ts';
-import { toError } from './narrow.ts';
+import { toError } from '../shared/narrow.ts';
 import {
   compareSizes,
   compareText,
@@ -20,7 +19,9 @@ import {
   type Viewport,
   walkTree,
   widthOf,
-} from './tree.ts';
+} from '../shared/tree.ts';
+
+import { cropTop, diffPair, embed, type EmbeddedImage, loadPng, type RgbaImage } from './image.ts';
 
 export type Category = 'pass' | 'changed' | 'missing' | 'failed';
 

@@ -4,13 +4,13 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import type { Browser, BrowserContext, BrowserContextOptions, Page } from 'playwright';
 
-import type { CaptureConfig, HookContext, PageConfig, StabilizeConfig } from './config.ts';
-import { toError } from './narrow.ts';
-import { runPool } from './pool.ts';
+import type { CaptureConfig, HookContext, PageConfig, StabilizeConfig } from '../config.ts';
+import { packageFile } from '../package-files.ts';
+import { toError } from '../shared/narrow.ts';
+import { runPool } from '../shared/pool.ts';
 import {
   ERROR_TEXT_SUFFIX,
   FAILED_PNG_SUFFIX,
@@ -19,7 +19,7 @@ import {
   shotBase,
   type ShotRecord,
   type Viewport,
-} from './tree.ts';
+} from '../shared/tree.ts';
 
 const DEFAULT_WINDOW_HEIGHT = 900;
 const DEFAULT_VIEWPORTS = [1440, 768];
@@ -130,12 +130,10 @@ export function pageUrl(baseUrl: string, pagePath: string): string {
 /** The classes of assets/capture.css: the page held still, an element hidden in its place */
 const STILL_CLASS = 'pixel-matrix-still';
 const HIDDEN_CLASS = 'pixel-matrix-hidden';
-/** src/ and dist/ are both one level under the package root */
-const CAPTURE_CSS = fileURLToPath(new URL('../assets/capture.css', import.meta.url));
 
 /** Adds the capture's stylesheet, and holds the page still unless the config says otherwise. */
 async function holdStill(page: Page, stabilize: StabilizeConfig): Promise<void> {
-  await page.addStyleTag({ path: CAPTURE_CSS });
+  await page.addStyleTag({ path: packageFile('assets/capture.css') });
 
   if (stabilize.disableAnimations !== false) {
     await page.evaluate((name) => document.documentElement.classList.add(name), STILL_CLASS);

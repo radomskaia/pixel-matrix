@@ -12,8 +12,8 @@ import {
   displayUrl,
   type Entry,
   verdictKey,
-} from '../src/compare.ts';
-import { readManifest } from '../src/tree.ts';
+} from '../src/compare/compare.ts';
+import { readManifest } from '../src/shared/tree.ts';
 
 import { BLUE, image, RED, tempDir, writeManifest, writeShot } from './helpers.ts';
 

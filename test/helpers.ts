@@ -2,8 +2,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { encodePng, type Rgb, type RgbaImage } from '../src/image.ts';
-import type { Manifest, ShotRecord } from '../src/tree.ts';
+import { encodePng, type Rgb, type RgbaImage } from '../src/compare/image.ts';
+import type { Manifest, ShotRecord } from '../src/shared/tree.ts';
 
 export interface Rect {
   x: number;

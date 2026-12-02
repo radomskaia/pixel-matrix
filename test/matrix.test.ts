@@ -7,9 +7,9 @@ import { type BrowserServer, chromium } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import type { CaptureConfig, MatrixConfig } from '../src/config.ts';
-import { dockerRunArgs, ensureRemote, serverEndpoint, urlFromHost } from '../src/connect.ts';
-import { browserConfig, captureMatrix, probeMatrix, selectBrowsers } from '../src/matrix.ts';
-import { setupArguments } from '../src/windows.ts';
+import { dockerRunArgs, ensureRemote, serverEndpoint, urlFromHost } from '../src/matrix/connect.ts';
+import { setupArguments } from '../src/matrix/hosts/windows-setup.ts';
+import { browserConfig, captureMatrix, probeMatrix, selectBrowsers } from '../src/matrix/matrix.ts';
 
 import { tempDir } from './helpers.ts';
 

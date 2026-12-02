@@ -7,12 +7,13 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs, type ParseArgsConfig } from 'node:util';
 
-import { capture } from './capture.ts';
-import { changedPages, DEFAULT_BASE } from './changed.ts';
-import { type Category, CATEGORIES, type CompareOptions, isCategory } from './compare.ts';
+import { capture } from './capture/capture.ts';
+import { changedPages, DEFAULT_BASE } from './capture/changed.ts';
+import { type Category, CATEGORIES, type CompareOptions, isCategory } from './compare/compare.ts';
 import { type CaptureConfig, findConfig, loadConfig } from './config.ts';
-import { captureMatrix, probeMatrix, SITES } from './matrix.ts';
-import { hasVersion, isRecord, toError } from './narrow.ts';
+import { setupWindows } from './matrix/hosts/windows-setup.ts';
+import { captureMatrix, probeMatrix, SITES } from './matrix/matrix.ts';
+import { packageFile } from './package-files.ts';
 import {
   DEFAULT_JOBS,
   DEFAULT_REPORT_OPTIONS,
@@ -20,8 +21,8 @@ import {
   type ReportResult,
   writeMatrixReport,
   writeReport,
-} from './report.ts';
-import { setupWindows } from './windows.ts';
+} from './report/report.ts';
+import { hasVersion, isRecord, toError } from './shared/narrow.ts';
 
 const VERSION = readVersion();
 
@@ -86,9 +87,7 @@ export class UsageError extends Error {}
 
 function readVersion(): string {
   try {
-    const file = new URL('../package.json', import.meta.url);
-
-    const packageJson: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const packageJson: unknown = JSON.parse(fs.readFileSync(packageFile('package.json'), 'utf8'));
 
     return hasVersion(packageJson) ? packageJson.version : '0.0.0';
   } catch {

@@ -3,8 +3,9 @@
 
 import fs from 'node:fs';
 
+import { isRecord } from '../shared/narrow.ts';
+
 import type { Entry, Verdict, VerdictCache } from './compare.ts';
-import { isRecord } from './narrow.ts';
 
 export const CACHE_NAME = '.pixel-matrix-cache.json';
 

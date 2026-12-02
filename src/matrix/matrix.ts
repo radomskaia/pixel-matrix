@@ -6,8 +6,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { capture, type CaptureResult, importPlaywright } from './capture.ts';
-import type { CaptureConfig, MatrixBrowser, MatrixConfig } from './config.ts';
+import { capture, type CaptureResult, importPlaywright } from '../capture/capture.ts';
+import type { CaptureConfig, MatrixBrowser, MatrixConfig } from '../config.ts';
+import { toError } from '../shared/narrow.ts';
+
 import {
   connectBrowser,
   DOCKER_HOST,
@@ -17,7 +19,6 @@ import {
   stopDocker,
   urlFromHost,
 } from './connect.ts';
-import { toError } from './narrow.ts';
 
 export const SITES = ['baseline', 'candidate'] as const;
 export type Site = (typeof SITES)[number];

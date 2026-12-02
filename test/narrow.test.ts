@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { hasVersion, isRecord, toError } from '../src/narrow.ts';
+import { hasVersion, isRecord, toError } from '../src/shared/narrow.ts';
 
 describe('toError', () => {
   it('keeps an Error, and makes one of anything else thrown', () => {

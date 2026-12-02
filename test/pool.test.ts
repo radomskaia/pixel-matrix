@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { runPool } from '../src/pool.ts';
+import { runPool } from '../src/shared/pool.ts';
 
 describe('runPool', () => {
   it("keeps the results in the tasks' order and runs no more than `jobs` at once", async () => {

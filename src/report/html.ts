@@ -18,9 +18,10 @@ import {
   type SideFailure,
   type Thumb,
   type Totals,
-} from './compare.ts';
-import type { EmbeddedImage } from './image.ts';
-import { compareSizes } from './tree.ts';
+} from '../compare/compare.ts';
+import type { EmbeddedImage } from '../compare/image.ts';
+import { packageFile } from '../package-files.ts';
+import { compareSizes } from '../shared/tree.ts';
 
 export interface HtmlOptions extends CompareOptions {
   title: string;
@@ -397,9 +398,9 @@ function sections(entries: Entry[], options: HtmlOptions, idPrefix = ''): Html {
     ])}`;
 }
 
-/** A file of assets/ that the page inlines; src/ and dist/ are both one level down */
+/** A file of assets/ that the page inlines */
 function asset(name: string): string {
-  return fs.readFileSync(new URL(`../assets/${name}`, import.meta.url), 'utf8');
+  return fs.readFileSync(packageFile(`assets/${name}`), 'utf8');
 }
 
 /** The stylesheet, after the sizes it takes from the options */

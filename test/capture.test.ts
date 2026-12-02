@@ -6,11 +6,11 @@ import path from 'node:path';
 import { type Browser, chromium } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { capture, pageUrl, slugify } from '../src/capture.ts';
-import { compareTrees, DEFAULT_COMPARE_OPTIONS } from '../src/compare.ts';
+import { capture, pageUrl, slugify } from '../src/capture/capture.ts';
+import { compareTrees, DEFAULT_COMPARE_OPTIONS } from '../src/compare/compare.ts';
+import { loadPng } from '../src/compare/image.ts';
 import { type CaptureConfig, validateConfig } from '../src/config.ts';
-import { loadPng } from '../src/image.ts';
-import type { Manifest } from '../src/tree.ts';
+import type { Manifest } from '../src/shared/tree.ts';
 
 import { tempDir } from './helpers.ts';
 

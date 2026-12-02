@@ -5,12 +5,11 @@
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import { fileURLToPath } from 'node:url';
 
-import { playwrightVersion } from './connect.ts';
+import { packageFile } from '../../package-files.ts';
+import { playwrightVersion } from '../connect.ts';
 
-// src/ and dist/ are both one level down
-export const SETUP_SCRIPT = fileURLToPath(new URL('../windows/setup.ps1', import.meta.url));
+export const SETUP_SCRIPT = packageFile('windows/setup.ps1');
 
 // prlctl exec hangs, with no error, on a command line over about 4 KB, so the script goes over in
 // base64 pieces appended to a file
