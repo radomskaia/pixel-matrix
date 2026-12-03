@@ -72,6 +72,11 @@ const config = (): CaptureConfig => ({
   timeout: 2000,
 });
 
+/** A manifest's shots as their paths in the tree */
+function shotsOf(manifest: Manifest): string[] {
+  return manifest.shots.map((shot) => `${shot.state}/${shot.size}/${shot.id}`).sort();
+}
+
 /** A 100 × 50 block of a color, by its class */
 function block(name: string, color: string): string {
   return `<div class="${name}" style="width:100px;height:50px;background:${color}"></div>`;
@@ -232,6 +237,21 @@ describe('capture', () => {
       'user/320x480/home',
       'user/320x480/private',
     ]);
+  });
+
+  it('adds to the tree at --out by default, and starts it anew with mode new', async () => {
+    const outDir = tempDir();
+
+    await capture(config(), { outDir, only: ['about'] });
+    const added = await capture(config(), { outDir, only: ['about'], sizes: ['640'] });
+
+    // the 320x480 shot is kept, with its record: the tree is the last shot of each
+    expect(shotsOf(added.manifest)).toEqual(['anon/320x480/about', 'anon/640/about']);
+
+    const anew = await capture(config(), { outDir, only: ['about'], sizes: ['640'], mode: 'new' });
+
+    expect(shotsOf(anew.manifest)).toEqual(['anon/640/about']);
+    expect(fs.existsSync(path.join(outDir, 'anon/320x480'))).toBe(false);
   });
 
   it('refuses a selection that leaves nothing to take', async () => {

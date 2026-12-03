@@ -16,8 +16,9 @@ import {
   stateNamesOf,
 } from '../capture/capture.ts';
 import type { CaptureConfig, MatrixBrowser, MatrixConfig } from '../config.ts';
-import { toError } from '../shared/narrow.ts';
+import { isRecord, toError } from '../shared/narrow.ts';
 import { importPlaywright } from '../shared/playwright.ts';
+import type { TreeMode } from '../shared/tree.ts';
 
 import { type Host, hostOf, LOCAL_HOST } from './hosts/host.ts';
 import { unavailableHost } from './hosts/unavailable.ts';
@@ -42,6 +43,11 @@ export interface MatrixOptions {
   /** size labels: each browser takes those it has */
   sizes?: string[];
   sites?: Site[];
+  /**
+   * 'add' (by default): every tree keeps the shots this run doesn't take, matrix.json the runs of
+   * the browsers it leaves out; 'new': the sites taken start anew in every browser
+   */
+  mode?: TreeMode;
   log?: (message: string) => void;
 }
 
@@ -269,6 +275,68 @@ async function planBrowsers(
 }
 
 /** Captures every browser of the matrix: baseline and candidate back to back in each. */
+const SITE_NAMES = new Set<unknown>(SITES);
+
+function isMatrixRun(value: unknown): value is MatrixRun {
+  return (
+    isRecord(value) &&
+    typeof value.browser === 'string' &&
+    SITE_NAMES.has(value.site) &&
+    typeof value.url === 'string'
+  );
+}
+
+/** The runs an earlier matrix.json recorded; none when there is none, or it can't be read */
+function readRuns(file: string): MatrixRun[] {
+  try {
+    const summary: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));
+
+    return isRecord(summary) && Array.isArray(summary.runs)
+      ? summary.runs.filter((run) => isMatrixRun(run))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * This run's runs over the ones before: a browser and site taken now replace theirs, the rest stay.
+ * In the order of the matrix's browsers, then of the sites; a browser gone from it at the end.
+ */
+function mergeRuns(previous: MatrixRun[], runs: MatrixRun[], browsers: string[]): MatrixRun[] {
+  const merged = new Map(previous.map((run) => [`${run.browser}|${run.site}`, run]));
+
+  for (const run of runs) {
+    merged.set(`${run.browser}|${run.site}`, run);
+  }
+
+  const rank = (run: MatrixRun) => {
+    const index = browsers.indexOf(run.browser);
+
+    return (index === -1 ? browsers.length : index) * SITES.length + SITES.indexOf(run.site);
+  };
+
+  return [...merged.values()].sort((first, second) => rank(first) - rank(second));
+}
+
+/**
+ * Starts the sites taken anew: every browser's tree of them, the matrix's and the ones the last
+ * matrix.json names, and their runs.
+ */
+function removeSites(outDir: string, previous: MatrixRun[], browsers: string[], sites: Site[]) {
+  const names = new Set([...browsers, ...previous.map((run) => run.browser)]);
+
+  for (const name of names) {
+    if (name && name !== '.' && name !== '..' && path.basename(name) === name) {
+      for (const site of sites) {
+        fs.rmSync(path.join(outDir, name, site), { recursive: true, force: true });
+      }
+    }
+  }
+
+  return previous.filter((run) => !sites.includes(run.site));
+}
+
 export async function captureMatrix(
   config: CaptureConfig,
   options: MatrixOptions
@@ -281,6 +349,19 @@ export async function captureMatrix(
 
   for (const { url } of sites) {
     await preflight(url);
+  }
+
+  const summaryFile = path.join(outDir, MATRIX_SUMMARY_NAME);
+  const matrixNames = matrix.browsers.map((browser) => browser.name);
+  let previous = readRuns(summaryFile);
+
+  if (options.mode === 'new') {
+    previous = removeSites(
+      outDir,
+      previous,
+      matrixNames,
+      sites.map(({ site }) => site)
+    );
   }
 
   const runs: MatrixRun[] = [];
@@ -330,10 +411,13 @@ export async function captureMatrix(
   }
 
   fs.mkdirSync(outDir, { recursive: true });
-  const summaryFile = path.join(outDir, MATRIX_SUMMARY_NAME);
   fs.writeFileSync(
     summaryFile,
-    JSON.stringify({ tool: 'pixel-matrix', version: 1, runs }, null, 2)
+    JSON.stringify(
+      { tool: 'pixel-matrix', version: 1, runs: mergeRuns(previous, runs, matrixNames) },
+      null,
+      2
+    )
   );
 
   return { summaryFile, runs };

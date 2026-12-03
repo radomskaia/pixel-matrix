@@ -23,15 +23,16 @@ import {
   writeReport,
 } from './report/report.ts';
 import { hasVersion, isRecord, toError } from './shared/narrow.ts';
+import type { TreeMode } from './shared/tree.ts';
 
 const VERSION = readVersion();
 
 const HELP = `pixel-matrix ${VERSION}: visual regression in two steps
 
 Usage
-  pixel-matrix capture --out <dir> [--config <file>] [--base-url <url>] [selection]
+  pixel-matrix capture --out <dir> [--config <file>] [--base-url <url>] [selection] [--add | --new]
   pixel-matrix matrix  --out <dir> [--candidate-url <url>] [--baseline-url <url>] [--browsers <name,…>]
-                       [selection] [--skip-baseline | --skip-candidate] [--probe]
+                       [selection] [--add | --new] [--skip-baseline | --skip-candidate] [--probe]
   pixel-matrix report  --baseline <dir> --candidate <dir> [--out <file.html>] [options]
   pixel-matrix report  --root <dir> [--out <file.html>] [--jobs <n>] [options]
   pixel-matrix setup-windows --vm <Parallels VM> [--port <n>] [--allow-from <address,…>]
@@ -51,6 +52,11 @@ Selection (capture, matrix): all by default, each narrows the others
   --states <state,…>         these states
   --sizes <size,…>           these sizes, as their folders are named: 1440, 1024x600, iphone-15;
                              in a matrix each browser takes those it has
+
+--add (by default) | --new (capture, matrix)
+  --add keeps the shots at --out this run doesn't take: the tree is the last shot of each, and a
+  part of the run (above) updates its part. --new starts --out anew with this run's shots alone;
+  in a matrix, the sites it takes in every browser.
 
 --changed [--base <ref>]
   Only the pages the changes since the merge-base with <ref> (${DEFAULT_BASE}) reach, by their
@@ -112,6 +118,8 @@ const OPTIONS = {
   'sizes': { type: 'string' },
   'changed': { type: 'boolean' },
   'base': { type: 'string' },
+  'add': { type: 'boolean' },
+  'new': { type: 'boolean' },
   // matrix
   'baseline-url': { type: 'string' },
   'candidate-url': { type: 'string' },
@@ -354,6 +362,15 @@ function withTags(
   return ids;
 }
 
+/** --add or --new: what the run does to the shots at --out */
+function treeMode(values: Values): { mode: TreeMode } {
+  if (values.add && values.new) {
+    throw new UsageError('--add and --new: pass one of them');
+  }
+
+  return { mode: values.new ? 'new' : 'add' };
+}
+
 /** The states and sizes to take; all of them when not given */
 function statesAndSizes(values: Values): { states?: string[]; sizes?: string[] } {
   const states = list(values.states);
@@ -423,6 +440,7 @@ async function runCapture(values: Values): Promise<number> {
     ...(values['base-url'] ? { baseUrl: values['base-url'] } : {}),
     ...(only ? { only } : {}),
     ...statesAndSizes(values),
+    ...treeMode(values),
     log: (message) => console.log(message),
   });
 
@@ -473,6 +491,7 @@ async function runMatrix(values: Values): Promise<number> {
     ...options,
     ...(only ? { only } : {}),
     ...statesAndSizes(values),
+    ...treeMode(values),
   });
 
   console.log('\nmatrix:');

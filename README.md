@@ -118,6 +118,11 @@ A size is named as its folder: `1440`, `1024x600`, `iphone-15`. In a matrix each
 sizes it has, and one with none of them sits the run out. A page, tag, state or size the config
 doesn't have is a usage error.
 
+A part of the run updates its part of `--out`: the shots it doesn't take stay, with their records,
+so the tree is the last shot of each (`--add`, the default). `--new` starts `--out` anew with this
+run's shots alone; in a matrix, the sites it takes in every browser, so a browser left out leaves
+no column behind. A selection that leaves nothing to take is a usage error too.
+
 ### Only the pages a branch changes
 
 `--changed` (with `capture` and `matrix`) takes only the pages that the changes since the

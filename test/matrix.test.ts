@@ -153,6 +153,46 @@ describe('captureMatrix', () => {
     );
   });
 
+  it("keeps a browser's last run when the next leaves it out, and drops it with mode new", async () => {
+    const outDir = tempDir();
+    const matrix = config({
+      browsers: [
+        { name: 'wide', type: 'chromium', viewports: [320, 640] },
+        { name: 'narrow', type: 'chromium', viewports: [320] },
+      ],
+    });
+    const columns = () =>
+      fs
+        .readdirSync(outDir)
+        .filter((name) => name !== 'matrix.json')
+        .sort();
+    const summary = (): unknown =>
+      JSON.parse(fs.readFileSync(path.join(outDir, 'matrix.json'), 'utf8'));
+
+    await captureMatrix(matrix, { outDir, sites: ['candidate'] });
+    await captureMatrix(matrix, { outDir, sites: ['candidate'], sizes: ['640'] });
+
+    // narrow has no 640: its run of before stays; wide's is this run's, its tree holds both sizes
+    expect(columns()).toEqual(['narrow', 'wide']);
+    expect(fs.readdirSync(path.join(outDir, 'wide/candidate/default')).sort()).toEqual([
+      '320',
+      '640',
+    ]);
+    expect(summary()).toMatchObject({
+      runs: [
+        { browser: 'wide', site: 'candidate', totals: { ok: 1 } },
+        { browser: 'narrow', site: 'candidate', totals: { ok: 1 } },
+      ],
+    });
+
+    await captureMatrix(matrix, { outDir, sites: ['candidate'], sizes: ['640'], mode: 'new' });
+
+    expect(fs.readdirSync(path.join(outDir, 'narrow'))).toEqual([]);
+    expect(summary()).toMatchObject({
+      runs: [{ browser: 'wide', site: 'candidate', totals: { ok: 1 } }],
+    });
+  });
+
   it('takes the sizes asked for in each browser that has them', async () => {
     const result = await captureMatrix(
       config({

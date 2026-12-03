@@ -45,4 +45,4 @@ export {
   probeMatrix,
   type ProbeResult,
 } from './matrix/matrix.ts';
-export type { Manifest, ShotRecord } from './shared/tree.ts';
+export type { Manifest, ShotRecord, TreeMode } from './shared/tree.ts';

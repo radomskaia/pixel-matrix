@@ -113,6 +113,59 @@ export function readManifest(
   }
 }
 
+/**
+ * What a run writes into a tree that has shots already: 'add' keeps the shots it doesn't take, so
+ * the tree is the last shot of each; 'new' starts the tree anew, so it holds this run's alone.
+ */
+export type TreeMode = 'add' | 'new';
+
+/** A folder name a tree's own files can have: an old manifest's names delete nothing outside it */
+function isFolderName(name: string): boolean {
+  return name !== '' && name !== '.' && name !== '..' && path.basename(name) === name;
+}
+
+/**
+ * Removes a tree's shots (the folders of its states and those of the old manifest) and its
+ * manifest, and nothing else: the root may hold other things.
+ */
+export function removeTree(root: string, states: string[]): void {
+  const manifest = readManifest(root, () => {});
+  const folders = new Set([
+    ...states,
+    ...(manifest?.states ?? []),
+    ...(manifest?.shots ?? []).map((shot) => shot.state),
+  ]);
+
+  for (const folder of [...folders].filter((name) => isFolderName(name))) {
+    fs.rmSync(path.join(root, folder), { recursive: true, force: true });
+  }
+
+  fs.rmSync(path.join(root, MANIFEST_NAME), { force: true });
+}
+
+/**
+ * A run's manifest over the one before it: its shots replace theirs, the rest stay. The states
+ * keep the order given (the config's), any other an old shot has after them.
+ */
+export function mergeManifests(
+  previous: Manifest | null,
+  next: Manifest,
+  order: string[]
+): Manifest {
+  const shots = manifestRecords(previous);
+
+  for (const shot of next.shots) {
+    shots.set(shotKey(shot.state, shot.size, shot.id), shot);
+  }
+
+  const taken = new Set([...shots.values()].map((shot) => shot.state));
+  const states = [...new Set([...order, ...(previous?.states ?? []), ...next.states])].filter(
+    (state) => taken.has(state)
+  );
+
+  return { ...next, states, shots: [...shots.values()] };
+}
+
 export function manifestRecords(manifest: Manifest | null): Map<string, ShotRecord> {
   const records = new Map<string, ShotRecord>();
 

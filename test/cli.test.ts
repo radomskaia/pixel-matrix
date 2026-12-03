@@ -146,6 +146,9 @@ describe('pixel-matrix report', () => {
     expect(run(['capture', '--out', 'shots', '--tag', ','], dir).stderr).toBe(
       'pixel-matrix: --tag names no tag\n'
     );
+    expect(run(['capture', '--out', 'shots', '--add', '--new'], dir).stderr).toBe(
+      'pixel-matrix: --add and --new: pass one of them\n'
+    );
     expect(run(['capture', '--out', 'shots', '--states', ','], dir).stderr).toBe(
       'pixel-matrix: --states names no state\n'
     );

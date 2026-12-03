@@ -17,8 +17,12 @@ import {
   FAILED_PNG_SUFFIX,
   type Manifest,
   MANIFEST_NAME,
+  mergeManifests,
+  readManifest,
+  removeTree,
   shotBase,
   type ShotRecord,
+  type TreeMode,
   type Viewport,
 } from '../shared/tree.ts';
 
@@ -37,6 +41,8 @@ export interface CaptureOptions {
   states?: string[];
   /** size labels to take, as their folders are named (`1440`, `iphone-15`); all by default */
   sizes?: string[];
+  /** 'add' (by default): keep the shots at outDir this run doesn't take; 'new': start anew */
+  mode?: TreeMode;
   log?: (message: string) => void;
   /** a browser already opened or connected (a matrix's): used as is and left open */
   browser?: Browser;
@@ -282,6 +288,10 @@ export async function capture(
 
   checkSomethingToTake(pages, stateNames);
 
+  if (options.mode === 'new') {
+    removeTree(outDir, stateNamesOf(config));
+  }
+
   fs.mkdirSync(outDir, { recursive: true });
 
   const browser: Browser = givenBrowser ?? (await launchBrowser(config.browser));
@@ -383,13 +393,17 @@ export async function capture(
     }
   }
 
-  const manifest: Manifest = {
-    tool: 'pixel-matrix',
-    version: 1,
-    baseUrl,
-    states: stateNames,
-    shots,
-  };
+  const previous = readManifest(outDir, log);
+
+  if (previous?.baseUrl && previous.baseUrl !== baseUrl) {
+    log(`${outDir} kept shots of ${previous.baseUrl}: pass --new to take ${baseUrl} alone`);
+  }
+
+  const manifest = mergeManifests(
+    previous,
+    { tool: 'pixel-matrix', version: 1, baseUrl, states: stateNames, shots },
+    stateNamesOf(config)
+  );
   const manifestFile = path.join(outDir, MANIFEST_NAME);
   fs.writeFileSync(manifestFile, JSON.stringify(manifest, null, 2));
 
