@@ -1,5 +1,7 @@
 # pixel-matrix
 
+[![npm](https://img.shields.io/npm/v/@pixel-matrix/cli)](https://www.npmjs.com/package/@pixel-matrix/cli)
+
 Visual regression testing in two steps. **Capture** the same pages from two builds in every state and size
 with Playwright. Then **report** on them: each pair is diffed with pixelmatch, and you review one HTML page
 with the changes on top.
