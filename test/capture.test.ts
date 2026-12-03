@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { capture, pageUrl, slugify } from '../src/capture/capture.ts';
 import { compareTrees, DEFAULT_COMPARE_OPTIONS } from '../src/compare/compare.ts';
 import { loadPng } from '../src/compare/image.ts';
-import { type CaptureConfig, validateConfig } from '../src/config.ts';
+import { type CaptureConfig, pagesTagged, validateConfig } from '../src/config.ts';
 import type { Manifest } from '../src/shared/tree.ts';
 
 import { tempDir } from './helpers.ts';
@@ -221,6 +221,35 @@ describe('capture', () => {
     expect(fs.readdirSync(folder)).toEqual([]);
   });
 
+  it('takes only the states and sizes asked for', async () => {
+    const result = await capture(config(), {
+      outDir: tempDir(),
+      states: ['user'],
+      sizes: ['320x480'],
+    });
+
+    expect(result.manifest.shots.map((shot) => `${shot.state}/${shot.size}/${shot.id}`)).toEqual([
+      'user/320x480/home',
+      'user/320x480/private',
+    ]);
+  });
+
+  it('refuses a selection that leaves nothing to take', async () => {
+    // about is taken in anon only
+    await expect(
+      capture(config(), { outDir: tempDir(), only: ['about'], states: ['user'] })
+    ).rejects.toThrow('nothing to take: none of the pages is taken in state user');
+  });
+
+  it("refuses a state or size the config doesn't have", async () => {
+    await expect(capture(config(), { outDir: tempDir(), states: ['admin'] })).rejects.toThrow(
+      'unknown state "admin": the config has anon, user'
+    );
+    await expect(capture(config(), { outDir: tempDir(), sizes: ['1024'] })).rejects.toThrow(
+      'unknown size "1024": the config has 640, 320x480'
+    );
+  });
+
   it('hides its elements without moving the layout, those shown while it scrolls too', async () => {
     const outDir = tempDir();
     const page = `<main>${block('ad', '#c00')}${block('box', '#00c')}</main><script>
@@ -331,6 +360,31 @@ describe('capture helpers', () => {
   });
 });
 
+describe('pagesTagged', () => {
+  const pages = [
+    { id: 'home', path: '', tags: ['smoke'] },
+    { id: 'watch', path: 'watch', tags: ['player', 'smoke'] },
+    { id: 'about', path: 'about' },
+  ];
+
+  it('takes the pages with any of the tags', () => {
+    expect(pagesTagged(pages, ['player'])).toEqual(['watch']);
+    expect(pagesTagged(pages, ['smoke', 'player'])).toEqual(['home', 'watch']);
+  });
+
+  it('says so when no page has a tag at all', () => {
+    expect(() => pagesTagged([{ id: 'home', path: '' }], ['smoke'])).toThrow(
+      'no page is tagged "smoke": no page in the config has tags'
+    );
+  });
+
+  it('refuses a tag no page has', () => {
+    expect(() => pagesTagged(pages, ['smoke', 'nope'])).toThrow(
+      'no page is tagged "nope": the tags are smoke, player'
+    );
+  });
+});
+
 describe('validateConfig', () => {
   it('lists every problem at once', () => {
     const broken = {
@@ -361,6 +415,12 @@ describe('validateConfig', () => {
     expect(() =>
       validateConfig({ baseUrl: 'http://x/', pages: [{ id: 'a', path: '' }], matrix })
     ).toThrow('matrix browser "edge" has an empty host: leave it out to run the browser here');
+  });
+
+  it('refuses tags that are not a list of names', () => {
+    expect(() =>
+      validateConfig({ baseUrl: 'http://x/', pages: [{ id: 'home', path: '', tags: 'smoke' }] })
+    ).toThrow('page "home" has tags that are not a list of names');
   });
 
   it("checks the matrix's browsers", () => {

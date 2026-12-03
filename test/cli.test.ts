@@ -129,6 +129,37 @@ describe('pixel-matrix report', () => {
     );
   });
 
+  it('takes pages by tag, states and sizes, and refuses one the config has not', () => {
+    const dir = tempDir();
+    fs.writeFileSync(
+      path.join(dir, 'pixel-matrix.config.mjs'),
+      "export default { baseUrl: 'http://127.0.0.1:9/', pages: [{ id: 'a', path: '', tags: ['smoke'] }, { id: 'b', path: 'b' }] };"
+    );
+
+    expect(run(['capture', '--out', 'shots', '--tag', 'nope'], dir)).toMatchObject({
+      code: 2,
+      stderr: 'pixel-matrix: no page is tagged "nope": the tags are smoke\n',
+    });
+    expect(run(['capture', '--out', 'shots', '--only', 'b', '--tag', 'smoke'], dir).stderr).toBe(
+      'pixel-matrix: none of --only b is tagged smoke\n'
+    );
+    expect(run(['capture', '--out', 'shots', '--tag', ','], dir).stderr).toBe(
+      'pixel-matrix: --tag names no tag\n'
+    );
+    expect(run(['capture', '--out', 'shots', '--states', ','], dir).stderr).toBe(
+      'pixel-matrix: --states names no state\n'
+    );
+    expect(run(['capture', '--out', 'shots', '--sizes', ','], dir).stderr).toBe(
+      'pixel-matrix: --sizes names no size\n'
+    );
+    expect(run(['capture', '--out', 'shots', '--states', 'admin'], dir).stderr).toBe(
+      'pixel-matrix: unknown state "admin": the config has default\n'
+    );
+    expect(run(['capture', '--out', 'shots', '--sizes', '320'], dir).stderr).toBe(
+      'pixel-matrix: unknown size "320": the config has 1440, 768\n'
+    );
+  });
+
   it('prints its help and version', () => {
     expect(run(['--help'])).toMatchObject({
       code: 0,

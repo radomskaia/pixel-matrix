@@ -6,7 +6,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { capture, type CaptureResult } from '../capture/capture.ts';
+import {
+  capture,
+  type CaptureOptions,
+  checkSomethingToTake,
+  type CaptureResult,
+  pickKnown,
+  resolveSizes,
+  stateNamesOf,
+} from '../capture/capture.ts';
 import type { CaptureConfig, MatrixBrowser, MatrixConfig } from '../config.ts';
 import { toError } from '../shared/narrow.ts';
 import { importPlaywright } from '../shared/playwright.ts';
@@ -29,6 +37,10 @@ export interface MatrixOptions {
   browsers?: string[];
   /** page ids */
   only?: string[];
+  /** state names */
+  states?: string[];
+  /** size labels: each browser takes those it has */
+  sizes?: string[];
   sites?: Site[];
   log?: (message: string) => void;
 }
@@ -183,26 +195,120 @@ function sitesToRun(
   });
 }
 
+interface BrowserPlan {
+  browser: MatrixBrowser;
+  /** the config it captures with: its own sizes */
+  own: CaptureConfig;
+  /** the pages, states and sizes it takes */
+  selection: Pick<CaptureOptions, 'only' | 'states' | 'sizes'>;
+}
+
+/** A browser whose own sizes can't be had (a device Playwright doesn't know, a size twice) */
+interface BrokenBrowser {
+  browser: MatrixBrowser;
+  error: string;
+}
+
+/** A browser's size labels, or why its sizes can't be had */
+async function sizeLabels(own: CaptureConfig): Promise<string[] | Error> {
+  try {
+    const sizes = await resolveSizes(own);
+
+    return sizes.map((size) => size.label);
+  } catch (error) {
+    return toError(error);
+  }
+}
+
+/**
+ * Each browser with what it takes, in their order: the states asked for, and the sizes asked for
+ * that it has. A browser with none of them sits the run out; one whose sizes can't be had is
+ * recorded as failed; a name no browser has is a mistake.
+ */
+async function planBrowsers(
+  config: CaptureConfig,
+  browsers: MatrixBrowser[],
+  options: MatrixOptions,
+  log: (message: string) => void
+): Promise<Array<BrowserPlan | BrokenBrowser>> {
+  const owns = await Promise.all(browsers.map((browser) => browserConfig(config, browser)));
+  const sizesOf = await Promise.all(owns.map((own) => sizeLabels(own)));
+  const known = sizesOf.flatMap((labels) => (labels instanceof Error ? [] : labels));
+  const states = pickKnown(options.states, stateNamesOf(config), 'state', 'the config has');
+  const sizes = pickKnown(options.sizes, [...new Set(known)], 'size', 'the browsers have');
+
+  checkSomethingToTake(
+    config.pages.filter((page) => !options.only || options.only.includes(page.id)),
+    states
+  );
+  const plans: Array<BrowserPlan | BrokenBrowser> = [];
+
+  for (const [index, browser] of browsers.entries()) {
+    const labels = sizesOf[index]!;
+
+    if (labels instanceof Error) {
+      plans.push({ browser, error: labels.message });
+      continue;
+    }
+
+    const taken = labels.filter((label) => sizes.includes(label));
+
+    if (taken.length === 0) {
+      log(`[${browser.name}] has none of the sizes ${sizes.join(', ')}: left out`);
+      continue;
+    }
+
+    plans.push({
+      browser,
+      own: owns[index]!,
+      selection: { states, sizes: taken, ...(options.only ? { only: options.only } : {}) },
+    });
+  }
+
+  return plans;
+}
+
 /** Captures every browser of the matrix: baseline and candidate back to back in each. */
 export async function captureMatrix(
   config: CaptureConfig,
   options: MatrixOptions
 ): Promise<MatrixResult> {
-  const { outDir, only, log = () => {} } = options;
+  const { outDir, log = () => {} } = options;
   const matrix = matrixOf(config);
   const browsers = selectBrowsers(matrix, options.browsers);
   const sites = sitesToRun(config, options);
+  const plans = await planBrowsers(config, browsers, options, log);
 
   for (const { url } of sites) {
     await preflight(url);
   }
 
   const runs: MatrixRun[] = [];
-  const hosts = await prepareHosts(matrix, browsers, log);
+  const hosts = await prepareHosts(
+    matrix,
+    plans.filter((plan) => 'own' in plan).map(({ browser }) => browser),
+    log
+  );
 
   try {
-    for (const browser of browsers) {
-      const own = await browserConfig(config, browser);
+    for (const plan of plans) {
+      const { browser } = plan;
+
+      if (!('own' in plan)) {
+        log(`\n[${browser.name}] FAILED: ${plan.error}`);
+        runs.push(
+          ...sites.map(({ site, url }) => ({
+            browser: browser.name,
+            site,
+            url,
+            totals: null,
+            error: plan.error,
+          }))
+        );
+        continue;
+      }
+
+      const { own, selection } = plan;
       const host = hosts.hostFor(browser);
 
       for (const { site, url } of sites) {
@@ -213,7 +319,7 @@ export async function captureMatrix(
             site,
             url: hostUrl,
             outDir: path.join(outDir, browser.name, site),
-            only,
+            selection,
             log,
           })
         );
@@ -237,7 +343,7 @@ interface OneRun {
   site: Site;
   url: string;
   outDir: string;
-  only: string[] | undefined;
+  selection: BrowserPlan['selection'];
   log: (message: string) => void;
 }
 
@@ -246,7 +352,7 @@ async function captureOne(
   config: CaptureConfig,
   browser: MatrixBrowser,
   host: Host,
-  { site, url, outDir, only, log }: OneRun
+  { site, url, outDir, selection, log }: OneRun
 ): Promise<MatrixRun> {
   let connected;
 
@@ -265,7 +371,7 @@ async function captureOne(
       baseUrl: url,
       browser: connected,
       log,
-      ...(only ? { only } : {}),
+      ...selection,
     });
 
     return { browser: browser.name, site, url, totals: result.totals, error: null };

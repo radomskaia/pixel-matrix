@@ -17,6 +17,7 @@ export {
   type ChangedConfig,
   defineConfig,
   type DockerHost,
+  pagesTagged,
   type HookContext,
   type MatrixBrowser,
   type MatrixConfig,

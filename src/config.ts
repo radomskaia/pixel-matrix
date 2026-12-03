@@ -49,6 +49,8 @@ export interface PageConfig {
    * `--changed` takes it when a change reaches one of them; a page without them is always taken
    */
   sources?: string[];
+  /** names of the sets it belongs to (`smoke`, `player`): `--tag` takes the pages of a set */
+  tags?: string[];
 }
 
 export interface StateConfig {
@@ -219,6 +221,24 @@ function recordOf(value: unknown): Record<string, unknown> {
   return isRecord(value) ? value : {};
 }
 
+/** The ids of the pages with any of the tags; a tag no page has is a mistake. */
+export function pagesTagged(pages: PageConfig[], tags: string[]): string[] {
+  const known = [...new Set(pages.flatMap((page) => page.tags ?? []))];
+
+  for (const tag of tags) {
+    if (!known.includes(tag)) {
+      const have =
+        known.length > 0 ? `the tags are ${known.join(', ')}` : 'no page in the config has tags';
+
+      throw new Error(`no page is tagged "${tag}": ${have}`);
+    }
+  }
+
+  return pages
+    .filter((page) => page.tags?.some((tag) => tags.includes(tag)))
+    .map((page) => page.id);
+}
+
 /**
  * Checks what the run depends on (the URL, the pages and states, the matrix's browsers and hosts),
  * every problem at once. The hooks and options are the user's code, typed by defineConfig.
@@ -246,6 +266,13 @@ export function validateConfig(config: unknown, file = 'config'): asserts config
   for (const page of pages) {
     if (!isSafeId(page.id)) {
       problems.push(`page id "${String(page.id)}" ${SAFE_ID_RULE}`);
+    }
+
+    if (
+      page.tags !== undefined &&
+      !(Array.isArray(page.tags) && page.tags.every((tag) => typeof tag === 'string'))
+    ) {
+      problems.push(`page "${String(page.id)}" has tags that are not a list of names`);
     }
 
     if (ids.has(page.id)) {

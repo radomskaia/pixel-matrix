@@ -10,7 +10,7 @@ import { parseArgs, type ParseArgsConfig } from 'node:util';
 import { capture } from './capture/capture.ts';
 import { changedPages, DEFAULT_BASE } from './capture/changed.ts';
 import { type Category, CATEGORIES, type CompareOptions, isCategory } from './compare/compare.ts';
-import { type CaptureConfig, findConfig, loadConfig } from './config.ts';
+import { type CaptureConfig, findConfig, loadConfig, pagesTagged } from './config.ts';
 import { setupWindows } from './matrix/hosts/windows-setup.ts';
 import { captureMatrix, probeMatrix, SITES } from './matrix/matrix.ts';
 import { packageFile } from './package-files.ts';
@@ -29,9 +29,9 @@ const VERSION = readVersion();
 const HELP = `pixel-matrix ${VERSION}: visual regression in two steps
 
 Usage
-  pixel-matrix capture --out <dir> [--config <file>] [--base-url <url>] [--only <id,…>] [--changed]
+  pixel-matrix capture --out <dir> [--config <file>] [--base-url <url>] [selection]
   pixel-matrix matrix  --out <dir> [--candidate-url <url>] [--baseline-url <url>] [--browsers <name,…>]
-                       [--only <id,…>] [--changed] [--skip-baseline | --skip-candidate] [--probe]
+                       [selection] [--skip-baseline | --skip-candidate] [--probe]
   pixel-matrix report  --baseline <dir> --candidate <dir> [--out <file.html>] [options]
   pixel-matrix report  --root <dir> [--out <file.html>] [--jobs <n>] [options]
   pixel-matrix setup-windows --vm <Parallels VM> [--port <n>] [--allow-from <address,…>]
@@ -44,6 +44,13 @@ matrix
   The capture in each browser of the config's matrix (here, in Docker, on other machines): the
   baseline site, then the candidate, back to back: <out>/<browser>/{baseline,candidate}, ready
   for report --root. --probe only opens each site once in each browser and takes a screenshot.
+
+Selection (capture, matrix): all by default, each narrows the others
+  --only <id,…>              these pages
+  --tag <tag,…>              the pages with any of these tags (a page's \`tags\` in the config)
+  --states <state,…>         these states
+  --sizes <size,…>           these sizes, as their folders are named: 1440, 1024x600, iphone-15;
+                             in a matrix each browser takes those it has
 
 --changed [--base <ref>]
   Only the pages the changes since the merge-base with <ref> (${DEFAULT_BASE}) reach, by their
@@ -100,6 +107,9 @@ const OPTIONS = {
   'config': { type: 'string' },
   'base-url': { type: 'string' },
   'only': { type: 'string' },
+  'tag': { type: 'string' },
+  'states': { type: 'string' },
+  'sizes': { type: 'string' },
   'changed': { type: 'boolean' },
   'base': { type: 'string' },
   // matrix
@@ -319,12 +329,53 @@ function knownPages(config: CaptureConfig, only: string[] | undefined): string[]
   return only;
 }
 
+/** --only narrowed to the pages with any of the tags; undefined: every page */
+function withTags(
+  config: CaptureConfig,
+  only: string[] | undefined,
+  tags: string[] | undefined
+): string[] | undefined {
+  if (!tags) {
+    return only;
+  }
+
+  if (tags.length === 0) {
+    throw new UsageError('--tag names no tag');
+  }
+
+  const tagged = pagesTagged(config.pages, tags);
+  const ids = only ? tagged.filter((id) => only.includes(id)) : tagged;
+
+  // every tag is a page's, so only --only can leave nothing
+  if (ids.length === 0) {
+    throw new UsageError(`none of --only ${only?.join(',')} is tagged ${tags.join(',')}`);
+  }
+
+  return ids;
+}
+
+/** The states and sizes to take; all of them when not given */
+function statesAndSizes(values: Values): { states?: string[]; sizes?: string[] } {
+  const states = list(values.states);
+  const sizes = list(values.sizes);
+
+  if (states?.length === 0) {
+    throw new UsageError('--states names no state');
+  }
+
+  if (sizes?.length === 0) {
+    throw new UsageError('--sizes names no size');
+  }
+
+  return { ...(states ? { states } : {}), ...(sizes ? { sizes } : {}) };
+}
+
 /**
- * The page ids to take: --only, narrowed to the pages --changed reaches. Null: --changed found no
- * page to take.
+ * The page ids to take: --only and --tag, narrowed to the pages --changed reaches. Null: --changed
+ * found no page to take.
  */
 export function selectPages(config: CaptureConfig, values: Values): string[] | undefined | null {
-  const only = knownPages(config, list(values.only));
+  const only = withTags(config, knownPages(config, list(values.only)), list(values.tag));
 
   if (!values.changed) {
     return only;
@@ -371,6 +422,7 @@ async function runCapture(values: Values): Promise<number> {
     outDir: path.resolve(values.out),
     ...(values['base-url'] ? { baseUrl: values['base-url'] } : {}),
     ...(only ? { only } : {}),
+    ...statesAndSizes(values),
     log: (message) => console.log(message),
   });
 
@@ -417,7 +469,11 @@ async function runMatrix(values: Values): Promise<number> {
     return 0;
   }
 
-  const result = await captureMatrix(config, { ...options, ...(only ? { only } : {}) });
+  const result = await captureMatrix(config, {
+    ...options,
+    ...(only ? { only } : {}),
+    ...statesAndSizes(values),
+  });
 
   console.log('\nmatrix:');
 

@@ -103,6 +103,21 @@ npx pixel-matrix setup-windows --vm "Windows 11" --allow-from 10.211.55.2
 It pushes the script into the VM with `prlctl exec`, with no shared folder. The VM checks the
 script's SHA-256 and runs the very bytes it checked.
 
+### Part of the run
+
+Every page, state and size by default. Each of these narrows the others, with `capture` and
+`matrix`:
+
+```sh
+npx pixel-matrix capture --out shots --tag smoke              # the pages tagged smoke (`tags` in the config)
+npx pixel-matrix capture --out shots --only home,account      # these pages
+npx pixel-matrix matrix  --out matrix --states user --sizes iphone-15,1440
+```
+
+A size is named as its folder: `1440`, `1024x600`, `iphone-15`. In a matrix each browser takes the
+sizes it has, and one with none of them sits the run out. A page, tag, state or size the config
+doesn't have is a usage error.
+
 ### Only the pages a branch changes
 
 `--changed` (with `capture` and `matrix`) takes only the pages that the changes since the
@@ -162,7 +177,7 @@ export default {
     user: { storageState: '.auth/user.json' }, // or setup: async ({ page, baseUrl }) => { … }
   },
   pages: [
-    { id: 'home', path: '', ready: 'main', mask: ['.clock', '.ad'] },
+    { id: 'home', path: '', ready: 'main', mask: ['.clock', '.ad'], tags: ['smoke'] },
     {
       id: 'account',
       path: 'account',

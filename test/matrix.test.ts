@@ -124,6 +124,55 @@ describe('captureMatrix', () => {
     ]);
   });
 
+  it("records a browser whose sizes can't be resolved, and goes on with the rest", async () => {
+    const result = await captureMatrix(
+      config({
+        browsers: [
+          { name: 'typo', type: 'chromium', devices: ['iPhone 99'] },
+          { name: 'here', type: 'chromium' },
+        ],
+      }),
+      { outDir: tempDir(), sites: ['candidate'] }
+    );
+
+    expect(result.runs).toMatchObject([
+      { browser: 'typo', totals: null, error: 'unknown Playwright device "iPhone 99"' },
+      { browser: 'here', totals: { ok: 1 } },
+    ]);
+  });
+
+  it('refuses a selection that leaves nothing to take, before any browser', async () => {
+    const anonOnly = {
+      ...config({ browsers: [{ name: 'here', type: 'chromium' }] }),
+      states: { anon: {}, user: {} },
+      pages: [{ id: 'home', path: '', states: ['anon'] }],
+    };
+
+    await expect(captureMatrix(anonOnly, { outDir: tempDir(), states: ['user'] })).rejects.toThrow(
+      'nothing to take: none of the pages is taken in state user'
+    );
+  });
+
+  it('takes the sizes asked for in each browser that has them', async () => {
+    const result = await captureMatrix(
+      config({
+        browsers: [
+          { name: 'wide', type: 'chromium', viewports: [320, 640] },
+          { name: 'narrow', type: 'chromium', viewports: [320] },
+        ],
+      }),
+      { outDir: tempDir(), sites: ['candidate'], sizes: ['640'] }
+    );
+
+    expect(result.runs).toMatchObject([{ browser: 'wide', totals: { ok: 1 } }]);
+    await expect(
+      captureMatrix(config({ browsers: [{ name: 'here', type: 'chromium' }] }), {
+        outDir: tempDir(),
+        sizes: ['999'],
+      })
+    ).rejects.toThrow('unknown size "999": the browsers have 320');
+  });
+
   it("stops before capturing when a site doesn't answer", async () => {
     const broken = config({
       browsers: [{ name: 'here', type: 'chromium' }],

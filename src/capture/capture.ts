@@ -33,6 +33,10 @@ export interface CaptureOptions {
   baseUrl?: string;
   /** page ids to take; all by default */
   only?: string[];
+  /** state names to take; all by default */
+  states?: string[];
+  /** size labels to take, as their folders are named (`1440`, `iphone-15`); all by default */
+  sizes?: string[];
   log?: (message: string) => void;
   /** a browser already opened or connected (a matrix's): used as is and left open */
   browser?: Browser;
@@ -215,14 +219,59 @@ interface ContextJob {
   size: Size;
 }
 
+/** Whether a page is taken in a state: in its own states, or in every state when it names none */
+function takenIn(page: PageConfig, state: string): boolean {
+  return !page.states || page.states.includes(state);
+}
+
+/** A selection that leaves no page in any of its states is a mistake, not a run of nothing. */
+export function checkSomethingToTake(pages: PageConfig[], states: string[]): void {
+  if (!states.some((state) => pages.some((page) => takenIn(page, state)))) {
+    throw new Error(`nothing to take: none of the pages is taken in state ${states.join(', ')}`);
+  }
+}
+
+/** The states a config's pages are taken in: its own, or the one default state. */
+export function stateNamesOf(config: CaptureConfig): string[] {
+  return Object.keys(config.states ?? { [DEFAULT_STATE]: {} });
+}
+
+/** The names asked for, in their known order; all of them when none are asked for. */
+export function pickKnown(
+  asked: string[] | undefined,
+  known: string[],
+  what: string,
+  owner: string
+): string[] {
+  if (!asked?.length) {
+    return known;
+  }
+
+  for (const name of asked) {
+    if (!known.includes(name)) {
+      throw new Error(`unknown ${what} "${name}": ${owner} ${known.join(', ')}`);
+    }
+  }
+
+  return known.filter((name) => asked.includes(name));
+}
+
 /** Takes every page of the config in each state, at each size. */
 export async function capture(
   config: CaptureConfig,
-  { outDir, baseUrl = config.baseUrl, only, log = () => {}, browser: givenBrowser }: CaptureOptions
+  options: CaptureOptions
 ): Promise<CaptureResult> {
+  const { outDir, baseUrl = config.baseUrl, only, log = () => {}, browser: givenBrowser } = options;
   const states = config.states ?? { [DEFAULT_STATE]: {} };
-  const stateNames = Object.keys(states);
-  const sizes = await resolveSizes(config);
+  const stateNames = pickKnown(options.states, stateNamesOf(config), 'state', 'the config has');
+  const allSizes = await resolveSizes(config);
+  const sizeLabels = pickKnown(
+    options.sizes,
+    allSizes.map((size) => size.label),
+    'size',
+    'the config has'
+  );
+  const sizes = allSizes.filter((size) => sizeLabels.includes(size.label));
   const pages = config.pages.filter((page) => !only?.length || only.includes(page.id));
   const timeout = config.timeout ?? DEFAULT_TIMEOUT_MS;
   const stabilize = config.stabilize ?? {};
@@ -231,6 +280,8 @@ export async function capture(
     throw new Error(`no pages match --only ${only?.join(',')}`);
   }
 
+  checkSomethingToTake(pages, stateNames);
+
   fs.mkdirSync(outDir, { recursive: true });
 
   const browser: Browser = givenBrowser ?? (await launchBrowser(config.browser));
@@ -238,7 +289,7 @@ export async function capture(
 
   const takeContext = async ({ state, size }: ContextJob): Promise<ShotRecord[]> => {
     const stateConfig = states[state] ?? {};
-    const statePages = pages.filter((entry) => !entry.states || entry.states.includes(state));
+    const statePages = pages.filter((page) => takenIn(page, state));
     const viewport: Viewport | undefined = size.contextOptions.viewport ?? undefined;
     const deviceScaleFactor = size.contextOptions.deviceScaleFactor ?? 1;
     let context: BrowserContext | undefined;
