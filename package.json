@@ -20,7 +20,7 @@
   "author": "Alena Radomskaia",
   "type": "module",
   "bin": {
-    "pixel-matrix": "./dist/cli.js"
+    "pixel-matrix": "dist/cli.js"
   },
   "exports": {
     ".": {
