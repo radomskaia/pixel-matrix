@@ -257,6 +257,10 @@ the typecheck; commit messages follow Conventional Commits (commitlint).
 The sources run as TypeScript directly: they use only erasable syntax and `.ts` import paths, which
 `tsc` rewrites to `.js` in `dist/`.
 
+A release is a version tag: `npm version patch` (or `minor`) commits the version and tags it, and
+`git push --follow-tags` sends the tag. The Release workflow then checks, builds and publishes it
+to npm with provenance, signed by GitHub Actions.
+
 ## License
 
 MIT
