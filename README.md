@@ -7,10 +7,15 @@ with the changes on top.
 ![The report: a changed page as baseline | candidate | diff, a failed one below it](docs/report.png)
 
 ```sh
-npx pixel-matrix capture --out shots/baseline  --base-url https://prod.example.com
-npx pixel-matrix capture --out shots/candidate --base-url http://localhost:3000
-npx pixel-matrix report  --baseline shots/baseline --candidate shots/candidate
+npm i -D playwright && npx playwright install chromium   # the browser capture drives
+
+npx @pixel-matrix/cli capture --out shots/baseline  --base-url https://prod.example.com
+npx @pixel-matrix/cli capture --out shots/candidate --base-url http://localhost:3000
+npx @pixel-matrix/cli report  --baseline shots/baseline --candidate shots/candidate
 ```
+
+Installed in a project with `npm i -D @pixel-matrix/cli`, it is the `pixel-matrix` command:
+`npx pixel-matrix capture …`, or `pixel-matrix capture …` in the project's scripts.
 
 `npm run demo` runs the whole pipeline offline on a bundled two-version site and writes
 `demo-output/report.html`. CI publishes that report on every push to `main`:
@@ -45,7 +50,7 @@ the baseline site and then the candidate **back to back**, so the pair shares it
 anti-aliasing, and a column of the report shows real drift, including drift in that browser alone.
 
 ```js
-import { startParallelsTask } from 'pixel-matrix';
+import { startParallelsTask } from '@pixel-matrix/cli';
 
 export default {
   baseUrl: 'https://prod.example.com/',
@@ -71,9 +76,9 @@ export default {
 ```
 
 ```sh
-npx pixel-matrix matrix --out matrix --probe   # each site once in each browser: the cheap check
-npx pixel-matrix matrix --out matrix           # matrix/<browser>/{baseline,candidate}
-npx pixel-matrix report --root matrix --jobs 3
+npx @pixel-matrix/cli matrix --out matrix --probe   # each site once in each browser: the cheap check
+npx @pixel-matrix/cli matrix --out matrix           # matrix/<browser>/{baseline,candidate}
+npx @pixel-matrix/cli report --root matrix --jobs 3
 ```
 
 - **Where the browsers run.** `local` launches the browser here. `docker` uses Playwright's run-server
@@ -97,7 +102,7 @@ through, or `-AllowFrom`. The run-server has no authentication, and whoever reac
 programs on that machine. For a Parallels VM, run this from the Mac:
 
 ```sh
-npx pixel-matrix setup-windows --vm "Windows 11" --allow-from 10.211.55.2
+npx @pixel-matrix/cli setup-windows --vm "Windows 11" --allow-from 10.211.55.2
 ```
 
 It pushes the script into the VM with `prlctl exec`, with no shared folder. The VM checks the
@@ -109,9 +114,9 @@ Every page, state and size by default. Each of these narrows the others, with `c
 `matrix`:
 
 ```sh
-npx pixel-matrix capture --out shots --tag smoke              # the pages tagged smoke (`tags` in the config)
-npx pixel-matrix capture --out shots --only home,account      # these pages
-npx pixel-matrix matrix  --out matrix --states user --sizes iphone-15,1440
+npx @pixel-matrix/cli capture --out shots --tag smoke              # the pages tagged smoke (`tags` in the config)
+npx @pixel-matrix/cli capture --out shots --only home,account      # these pages
+npx @pixel-matrix/cli matrix  --out matrix --states user --sizes iphone-15,1440
 ```
 
 A size is named as its folder: `1440`, `1024x600`, `iphone-15`. In a matrix each browser takes the
@@ -171,7 +176,7 @@ after recapturing a few pages takes seconds.
 `pixel-matrix.config.{js,mjs,ts}` in the working folder, or `--config <file>`:
 
 ```js
-/** @type {import('pixel-matrix').CaptureConfig} */
+/** @type {import('@pixel-matrix/cli').CaptureConfig} */
 export default {
   baseUrl: 'https://example.com/',
   viewports: [1440, 768, { width: 1024, height: 600 }],
@@ -225,7 +230,7 @@ get, `2` a usage error.
 ## From code
 
 ```ts
-import { writeReport, DEFAULT_REPORT_OPTIONS } from 'pixel-matrix';
+import { writeReport, DEFAULT_REPORT_OPTIONS } from '@pixel-matrix/cli';
 
 const { summary } = writeReport('shots/baseline', 'shots/candidate', 'report.html', {
   ...DEFAULT_REPORT_OPTIONS,

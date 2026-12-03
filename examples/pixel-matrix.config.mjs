@@ -1,7 +1,7 @@
 // The demo site's config; a real one looks the same. `npm run demo` serves the site's two versions
 // and passes their addresses as --base-url.
 
-/** @type {import('pixel-matrix').CaptureConfig} */
+/** @type {import('@pixel-matrix/cli').CaptureConfig} */
 export default {
   baseUrl: 'http://127.0.0.1:4173/v1/',
   viewports: [1280, 768],

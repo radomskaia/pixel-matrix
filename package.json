@@ -1,5 +1,5 @@
 {
-  "name": "pixel-matrix",
+  "name": "@pixel-matrix/cli",
   "version": "0.1.0",
   "description": "Visual regression CLI: capture pages with Playwright across states, viewports and browsers (local, Docker, remote), diff two screenshot trees with pixelmatch, review one HTML report",
   "keywords": [
@@ -88,5 +88,8 @@
       "prettier --write"
     ],
     "*.{json,md,yml,html,css}": "prettier --write"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }
